@@ -172,6 +172,29 @@ async function handleMedia(request, env, name) {
 
 /* ───────────── login ───────────── */
 
+async function currentHash(env) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_hash'").first();
+  return (row && row.value) || env.ADMIN_PASSWORD_HASH;
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2.${PBKDF2_ITERATIONS}.${toHex(salt)}.${toHex(hash)}`;
+}
+
+async function handlePassword(request, env) {
+  const body = await request.json().catch(() => null);
+  const current = body && typeof body.current === 'string' ? body.current : '';
+  const next = body && typeof body.next === 'string' ? body.next : '';
+  if (next.length < 12 || next.length > 200) return json({ error: 'A nova senha precisa ter pelo menos 12 caracteres.' }, 400);
+  if (!(await verifyPassword(current, await currentHash(env)))) return json({ error: 'Senha atual incorreta.' }, 403);
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('admin_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(await hashPassword(next))
+    .run();
+  return json({ ok: true });
+}
+
 async function handleLogin(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
   const since = Math.floor(Date.now() / 1000) - 15 * 60;
@@ -184,12 +207,13 @@ async function handleLogin(request, env) {
   if (!username || !password || username.length > 100 || password.length > 200) {
     return json({ error: 'Usuário e senha são obrigatórios.' }, 400);
   }
-  if (!env.ADMIN_USERNAME || !env.ADMIN_PASSWORD_HASH || !env.SESSION_SECRET) {
+  const storedHash = await currentHash(env);
+  if (!env.ADMIN_USERNAME || !storedHash || !env.SESSION_SECRET) {
     return json({ error: 'Painel ainda não configurado no servidor.' }, 500);
   }
 
   // Calcula os dois lados sempre, para o tempo de resposta não revelar se o usuário existe.
-  const validPass = await verifyPassword(password, env.ADMIN_PASSWORD_HASH);
+  const validPass = await verifyPassword(password, storedHash);
   const validUser = username === env.ADMIN_USERNAME;
   if (!validUser || !validPass) {
     await env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
@@ -367,6 +391,7 @@ export default {
     if (!session) return json({ error: 'Não autenticado' }, 401);
 
     if (path === '/api/me' && method === 'GET') return json({ user: session.sub });
+    if (path === '/api/password' && method === 'POST') return handlePassword(request, env);
     if (path === '/api/tracks') return handleTracks(request, env, null);
     const t = path.match(/^\/api\/tracks\/(\d+)$/);
     if (t) return handleTracks(request, env, Number(t[1]));

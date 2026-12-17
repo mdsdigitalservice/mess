@@ -74,6 +74,18 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
   </div>
 
   <div class="card">
+    <h2>Alterar senha</h2>
+    <form id="pwForm">
+      <div class="grid">
+        <div class="full"><label for="pc">Senha atual</label><input id="pc" type="password" autocomplete="current-password" required></div>
+        <div class="full"><label for="pn">Nova senha (mínimo 12 caracteres)</label><input id="pn" type="password" autocomplete="new-password" minlength="12" required></div>
+      </div>
+      <div style="margin-top:14px"><button class="btn" id="pwBtn">Salvar nova senha</button></div>
+      <div class="msg" id="pwMsg" role="status"></div>
+    </form>
+  </div>
+
+  <div class="card">
     <h2>Faixas</h2>
     <div class="tools">
       <input id="q" type="search" placeholder="Buscar pelo título" aria-label="Buscar">
@@ -146,6 +158,13 @@ $('list').addEventListener('click',async e=>{
     try{const r=await api('/api/tracks/'+id,{method:'PATCH',body:JSON.stringify(body)});Object.assign(t,r.track);render()}
     catch(err){row.querySelector('.msg').textContent=err.message}
   }
+});
+
+$('pwForm').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('pwMsg');m.className='msg';m.textContent='';$('pwBtn').disabled=true;
+  try{await api('/api/password',{method:'POST',body:JSON.stringify({current:$('pc').value,next:$('pn').value})});m.className='msg ok';m.textContent='Senha alterada.';$('pwForm').reset()}
+  catch(err){m.className='msg err';m.textContent=err.message}
+  $('pwBtn').disabled=false;
 });
 
 /* Upload em partes: cada parte (16 MB) vai ao Worker, que a grava direto no R2. */
