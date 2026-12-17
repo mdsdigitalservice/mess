@@ -1,0 +1,378 @@
+// Painel + API do site Rogério Mess, rodando no mesmo Worker do site estático.
+// Bindings (wrangler.jsonc): DB (D1), MEDIA (R2, bucket privado dj-rogerio-mess).
+// Segredos: SESSION_SECRET, ADMIN_PASSWORD_HASH. Variável: ADMIN_USERNAME.
+
+const CATEGORIES = ['house', 'flashback', 'sertanejo'];
+
+// Textos fixos de cada seção — mesmos da API antiga do cPanel.
+const SECTION_META = {
+  house: { label: 'House', short: 'House', symbol: 'HO', blurb: 'Do comercial ao melodic techno — a espinha dorsal dos sets de pista.' },
+  flashback: { label: "FlashBack's", short: 'FlashBack', symbol: 'FB', blurb: 'Dos anos 80 aos 2010 — pop, rock, tribal e dance que enchem a pista de nostalgia.' },
+  sertanejo: { label: 'Sertanejo / Lambadão', short: 'Sertanejo/Lambadão', symbol: 'SE', blurb: 'Modão, lambadão e sertanejo — do raiz ao pisadinha, ao vivo e mixado.' },
+};
+
+const SESSION_COOKIE = 'mess_admin';
+const SESSION_SECONDS = 8 * 60 * 60;
+const PBKDF2_ITERATIONS = 100000; // máximo aceito pelo runtime do Workers
+const PART_SIZE = 16 * 1024 * 1024; // tamanho fixo de cada parte do upload
+const MAX_FILE_BYTES = 400 * 1024 * 1024;
+
+const enc = new TextEncoder();
+
+/* ───────────── utilitários ───────────── */
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+  });
+
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const fromHex = (hex) => new Uint8Array((hex.match(/../g) || []).map((h) => parseInt(h, 16)));
+
+function b64url(bytes) {
+  let s = '';
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(str) {
+  const s = str.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+function extractTags(title) {
+  return (title.match(/#(\S+)/g) || []).map((t) => t.slice(1).replace(/[^\w].*$/, '')).filter(Boolean);
+}
+
+function slugify(input) {
+  const base = input
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return base || 'faixa';
+}
+
+/* ───────────── senha e sessão (Web Crypto) ───────────── */
+
+async function pbkdf2(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
+}
+
+// Formato: pbkdf2.<iterações>.<saltHex>.<hashHex>
+async function verifyPassword(password, encoded) {
+  const [scheme, iter, saltHex, hashHex] = (encoded || '').split('.');
+  if (scheme !== 'pbkdf2' || !iter || !saltHex || !hashHex) return false;
+  const actual = await pbkdf2(password, fromHex(saltHex), Number(iter));
+  return timingSafeEqual(actual, fromHex(hashHex));
+}
+
+async function hmac(secret, data) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
+}
+
+async function createSession(env, username) {
+  const payload = b64url(enc.encode(JSON.stringify({ sub: username, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
+  const sig = b64url(await hmac(env.SESSION_SECRET, payload));
+  return `${payload}.${sig}`;
+}
+
+async function readSession(request, env) {
+  if (!env.SESSION_SECRET) return null;
+  const cookie = request.headers.get('Cookie') || '';
+  const m = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`));
+  if (!m) return null;
+  const [payload, sig] = m[1].split('.');
+  if (!payload || !sig) return null;
+  const expected = await hmac(env.SESSION_SECRET, payload);
+  let given;
+  try { given = b64urlDecode(sig); } catch { return null; }
+  if (!timingSafeEqual(expected, given)) return null;
+  try {
+    const data = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
+    if (typeof data.sub !== 'string' || data.exp < Date.now() / 1000) return null;
+    return data;
+  } catch { return null; }
+}
+
+function sessionCookie(value, maxAge) {
+  return `${SESSION_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+}
+
+/* ───────────── /api/sets (público) ───────────── */
+
+async function handleSets(request, env) {
+  const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration FROM tracks ORDER BY id DESC').all();
+  const origin = new URL(request.url).origin;
+  const sections = CATEGORIES.map((cat) => {
+    const rows = results.filter((r) => r.category === cat);
+    if (!rows.length) return null;
+    const meta = SECTION_META[cat];
+    return {
+      id: cat,
+      ...meta,
+      count: rows.length,
+      tracks: rows.map((t) => ({
+        title: t.title,
+        tags: extractTags(t.title),
+        bpm: t.bpm,
+        dur: t.duration || '',
+        src: t.file ? `${origin}/media/${encodeURIComponent(t.file.replace(/^media\//, ''))}` : undefined,
+      })),
+    };
+  }).filter(Boolean);
+
+  return json({ artist: 'Rogério Mess', sections }, 200, {
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+  });
+}
+
+/* ───────────── /media/:nome (R2 privado, com Range) ───────────── */
+
+async function handleMedia(request, env, name) {
+  if (!name || name.includes('/') || name.includes('\\') || name.startsWith('.') || !/\.mp3$/i.test(name)) {
+    return new Response('Não encontrado', { status: 404 });
+  }
+  const key = `media/${name}`;
+  const range = request.headers.get('Range');
+  const object = await env.MEDIA.get(key, range ? { range: request.headers } : undefined);
+  if (!object) return new Response('Não encontrado', { status: 404 });
+
+  const headers = new Headers({
+    'Content-Type': 'audio/mpeg',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=86400',
+    ETag: object.httpEtag,
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+  });
+
+  if (range && object.range) {
+    const { offset = 0, length = object.size - offset } = object.range;
+    headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
+    headers.set('Content-Length', String(length));
+    return new Response(request.method === 'HEAD' ? null : object.body, { status: 206, headers });
+  }
+  headers.set('Content-Length', String(object.size));
+  return new Response(request.method === 'HEAD' ? null : object.body, { status: 200, headers });
+}
+
+/* ───────────── login ───────────── */
+
+async function handleLogin(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  const since = Math.floor(Date.now() / 1000) - 15 * 60;
+  const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND ts > ?').bind(ip, since).all();
+  if (results[0].n >= 5) return json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' }, 429);
+
+  const body = await request.json().catch(() => null);
+  const username = body && typeof body.username === 'string' ? body.username : '';
+  const password = body && typeof body.password === 'string' ? body.password : '';
+  if (!username || !password || username.length > 100 || password.length > 200) {
+    return json({ error: 'Usuário e senha são obrigatórios.' }, 400);
+  }
+  if (!env.ADMIN_USERNAME || !env.ADMIN_PASSWORD_HASH || !env.SESSION_SECRET) {
+    return json({ error: 'Painel ainda não configurado no servidor.' }, 500);
+  }
+
+  // Calcula os dois lados sempre, para o tempo de resposta não revelar se o usuário existe.
+  const validPass = await verifyPassword(password, env.ADMIN_PASSWORD_HASH);
+  const validUser = username === env.ADMIN_USERNAME;
+  if (!validUser || !validPass) {
+    await env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
+    return json({ error: 'Usuário ou senha inválidos.' }, 401);
+  }
+  await env.DB.prepare('DELETE FROM login_attempts WHERE ip = ? OR ts < ?').bind(ip, since).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(await createSession(env, username), SESSION_SECONDS) });
+}
+
+/* ───────────── faixas (autenticado) ───────────── */
+
+function validMeta(body, { partial }) {
+  const out = {};
+  if (!partial || 'title' in body) {
+    const t = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!t || t.length > 200) return { error: 'Título inválido (1 a 200 caracteres).' };
+    out.title = t;
+  }
+  if (!partial || 'category' in body) {
+    if (!CATEGORIES.includes(body.category)) return { error: 'Categoria inválida.' };
+    out.category = body.category;
+  }
+  if (!partial || 'bpm' in body) {
+    const b = body.bpm === '' || body.bpm === undefined || body.bpm === null ? null : Number(body.bpm);
+    if (b !== null && (!Number.isInteger(b) || b < 0 || b > 300)) return { error: 'BPM inválido (0 a 300).' };
+    out.bpm = b;
+  }
+  if (!partial || 'duration' in body) {
+    const d = typeof body.duration === 'string' ? body.duration.trim() : '';
+    if (d.length > 20) return { error: 'Duração inválida.' };
+    out.duration = d || null;
+  }
+  return { value: out };
+}
+
+async function handleTracks(request, env, id) {
+  if (request.method === 'GET' && id === null) {
+    const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, created_at FROM tracks ORDER BY id DESC').all();
+    return json({ tracks: results });
+  }
+  if (id === null) return json({ error: 'Método não permitido' }, 405);
+
+  const existing = await env.DB.prepare('SELECT * FROM tracks WHERE id = ?').bind(id).first();
+  if (!existing) return json({ error: 'Faixa não encontrada' }, 404);
+
+  if (request.method === 'PATCH') {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') return json({ error: 'Dados inválidos' }, 400);
+    const { value, error } = validMeta(body, { partial: true });
+    if (error) return json({ error }, 400);
+    const keys = Object.keys(value);
+    if (!keys.length) return json({ error: 'Nada para atualizar' }, 400);
+    // `keys` vem do validador acima (só title/category/bpm/duration), nunca direto do cliente.
+    await env.DB.prepare(`UPDATE tracks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+      .bind(...keys.map((k) => value[k]), id)
+      .run();
+    const track = await env.DB.prepare('SELECT * FROM tracks WHERE id = ?').bind(id).first();
+    return json({ track });
+  }
+
+  if (request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM tracks WHERE id = ?').bind(id).run();
+    // Três faixas compartilham arquivo com outra — só apaga do R2 se mais ninguém usa.
+    if (existing.file) {
+      const other = await env.DB.prepare('SELECT 1 FROM tracks WHERE file = ? LIMIT 1').bind(existing.file).first();
+      if (!other) await env.MEDIA.delete(existing.file);
+    }
+    return json({ ok: true });
+  }
+  return json({ error: 'Método não permitido' }, 405);
+}
+
+/* ───────────── upload em partes direto no R2 ───────────── */
+
+async function handleUpload(request, env, action, url) {
+  if (action === 'start' && request.method === 'POST') {
+    const body = await request.json().catch(() => null);
+    if (!body) return json({ error: 'Dados inválidos' }, 400);
+    const { value, error } = validMeta(body, { partial: false });
+    if (error) return json({ error }, 400);
+    const size = Number(body.size);
+    if (!Number.isFinite(size) || size < 1 || size > MAX_FILE_BYTES) {
+      return json({ error: `O arquivo deve ter entre 1 byte e ${Math.floor(MAX_FILE_BYTES / 1024 / 1024)}MB.` }, 400);
+    }
+    if (typeof body.filename !== 'string' || !/\.mp3$/i.test(body.filename)) {
+      return json({ error: 'Somente arquivos .mp3 são aceitos.' }, 400);
+    }
+    // Nome final sempre gerado aqui; o nome enviado pelo navegador nunca vira chave.
+    const rand = toHex(crypto.getRandomValues(new Uint8Array(4)));
+    const key = `media/${slugify(value.title)}-${rand}.mp3`;
+    const mp = await env.MEDIA.createMultipartUpload(key, { httpMetadata: { contentType: 'audio/mpeg' } });
+    return json({ key, uploadId: mp.uploadId, partSize: PART_SIZE });
+  }
+
+  const key = url.searchParams.get('key') || '';
+  const uploadId = url.searchParams.get('uploadId') || '';
+  if (!/^media\/[a-z0-9-]+\.mp3$/.test(key) || !uploadId) return json({ error: 'Parâmetros inválidos' }, 400);
+  const mp = env.MEDIA.resumeMultipartUpload(key, uploadId);
+
+  if (action === 'part' && request.method === 'PUT') {
+    const n = Number(url.searchParams.get('n'));
+    if (!Number.isInteger(n) || n < 1 || n > 10000) return json({ error: 'Parte inválida' }, 400);
+    const data = await request.arrayBuffer();
+    if (data.byteLength === 0 || data.byteLength > PART_SIZE) return json({ error: 'Tamanho de parte inválido' }, 400);
+    const part = await mp.uploadPart(n, data);
+    return json({ partNumber: part.partNumber, etag: part.etag });
+  }
+
+  if (action === 'abort' && request.method === 'POST') {
+    await mp.abort().catch(() => {});
+    return json({ ok: true });
+  }
+
+  if (action === 'complete' && request.method === 'POST') {
+    const body = await request.json().catch(() => null);
+    if (!body || !Array.isArray(body.parts) || !body.parts.length) return json({ error: 'Partes ausentes' }, 400);
+    const { value, error } = validMeta(body, { partial: false });
+    if (error) return json({ error }, 400);
+    const parts = body.parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) }));
+    let obj;
+    try { obj = await mp.complete(parts); } catch { return json({ error: 'Não foi possível concluir o upload.' }, 500); }
+
+    // Confere os bytes iniciais: ID3 ou sincronismo de frame MPEG.
+    const head = await env.MEDIA.get(key, { range: { offset: 0, length: 12 } });
+    const buf = head ? new Uint8Array(await head.arrayBuffer()) : new Uint8Array();
+    const looksMp3 = buf.length >= 3 && ((buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0));
+    if (!looksMp3) {
+      await env.MEDIA.delete(key);
+      return json({ error: 'O conteúdo do arquivo não parece ser um MP3 válido.' }, 400);
+    }
+    try {
+      const res = await env.DB.prepare('INSERT INTO tracks (title, file, category, bpm, duration) VALUES (?, ?, ?, ?, ?)')
+        .bind(value.title, key, value.category, value.bpm, value.duration)
+        .run();
+      const track = await env.DB.prepare('SELECT * FROM tracks WHERE id = ?').bind(res.meta.last_row_id).first();
+      return json({ track, size: obj.size }, 201);
+    } catch {
+      await env.MEDIA.delete(key);
+      return json({ error: 'Falha ao salvar no banco de dados.' }, 500);
+    }
+  }
+  return json({ error: 'Método não permitido' }, 405);
+}
+
+/* ───────────── roteador ───────────── */
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const method = request.method;
+
+    if (method === 'OPTIONS' && path === '/api/sets') {
+      return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } });
+    }
+    if ((method === 'GET' || method === 'HEAD') && path === '/api/sets') return handleSets(request, env);
+    if ((method === 'GET' || method === 'HEAD') && path.startsWith('/media/')) {
+      let name;
+      try { name = decodeURIComponent(path.slice('/media/'.length)); } catch { return new Response('Não encontrado', { status: 404 }); }
+      return handleMedia(request, env, name);
+    }
+
+    if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    // Mudanças de estado só com Origin igual ao do painel (defesa contra CSRF).
+    if (method !== 'GET' && method !== 'HEAD') {
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return json({ error: 'Origem não permitida' }, 403);
+    }
+
+    if (path === '/api/login' && method === 'POST') return handleLogin(request, env);
+    if (path === '/api/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+
+    const session = await readSession(request, env);
+    if (!session) return json({ error: 'Não autenticado' }, 401);
+
+    if (path === '/api/me' && method === 'GET') return json({ user: session.sub });
+    if (path === '/api/tracks') return handleTracks(request, env, null);
+    const t = path.match(/^\/api\/tracks\/(\d+)$/);
+    if (t) return handleTracks(request, env, Number(t[1]));
+    const u = path.match(/^\/api\/upload\/(start|part|complete|abort)$/);
+    if (u) return handleUpload(request, env, u[1], url);
+
+    return json({ error: 'Não encontrado' }, 404);
+  },
+};

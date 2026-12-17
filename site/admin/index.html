@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Painel · Rogério Mess</title>
+<link rel="icon" href="/favicon.png">
+<style>
+:root{--bg:#0b0b0f;--bg1:#14151a;--bg2:#1c1d24;--fg:#f2f2f4;--fg2:#a9abb5;--fg3:#6f7280;--line:rgba(255,255,255,.09);--accent:#e31f25;--ok:#2fbf71}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+h1{font-size:1.15rem;margin:0;font-weight:600}
+.wrap{max-width:1000px;margin:0 auto;padding:20px 16px 80px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.btn{background:var(--accent);border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600;min-height:44px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:.85rem}
+.card{background:var(--bg1);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
+.card h2{margin:0 0 14px;font-size:1rem}
+label{display:block;font-size:.8rem;color:var(--fg2);margin-bottom:4px}
+input,select{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;font-size:16px}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;grid-template-columns:2fr 1fr 90px 90px;gap:12px}
+.grid .full{grid-column:1/-1}
+.msg{font-size:.88rem;margin-top:10px;min-height:1.2em}.msg.err{color:#ff7b7f}.msg.ok{color:var(--ok)}
+.bar{height:8px;background:var(--bg2);border-radius:99px;overflow:hidden;margin-top:12px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tools input{flex:1;min-width:160px}.tools select{width:auto;min-width:150px}
+.row{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.row .t{min-width:0}.row .t b{display:block;font-weight:500;overflow-wrap:anywhere}
+.row .m{color:var(--fg3);font-size:.8rem}.row .a{display:flex;gap:8px}
+.row.edit{grid-template-columns:1fr}.row.edit .grid{grid-template-columns:2fr 1fr 90px 90px}
+.login{max-width:360px;margin:12vh auto}
+.count{color:var(--fg3);font-size:.85rem;margin-bottom:6px}
+.hidden{display:none!important}
+@media(max-width:640px){.grid,.row.edit .grid{grid-template-columns:1fr 1fr}.grid .full,.row.edit .grid .full{grid-column:1/-1}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="wrap login hidden">
+  <div class="card">
+    <h1 style="margin-bottom:16px">Painel · Rogério Mess</h1>
+    <form id="loginForm">
+      <div style="margin-bottom:12px"><label for="lu">Usuário</label><input id="lu" autocomplete="username" required></div>
+      <div style="margin-bottom:14px"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" required></div>
+      <button class="btn" style="width:100%" id="loginBtn">Entrar</button>
+      <div class="msg err" id="loginMsg" role="alert"></div>
+    </form>
+  </div>
+</div>
+
+<div id="appView" class="wrap hidden">
+  <div class="top"><h1>Sets · Rogério Mess</h1><button class="btn ghost sm" id="logoutBtn">Sair</button></div>
+
+  <div class="card">
+    <h2>Enviar novo set (MP3)</h2>
+    <form id="upForm">
+      <div class="grid">
+        <div class="full"><label for="uf">Arquivo MP3</label><input id="uf" type="file" accept=".mp3,audio/mpeg" required></div>
+        <div class="full"><label for="ut">Título</label><input id="ut" maxlength="200" required></div>
+        <div><label for="uc">Categoria</label><select id="uc"></select></div>
+        <div></div>
+        <div><label for="ub">BPM</label><input id="ub" type="number" min="0" max="300" inputmode="numeric"></div>
+        <div><label for="ud">Duração</label><input id="ud" maxlength="20" placeholder="1:02:30"></div>
+      </div>
+      <div style="margin-top:14px"><button class="btn" id="upBtn">Enviar</button></div>
+      <div class="bar" id="upBar"><i id="upFill"></i></div>
+      <div class="msg" id="upMsg" role="status"></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Faixas</h2>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Buscar pelo título" aria-label="Buscar">
+      <select id="cat" aria-label="Categoria"></select>
+    </div>
+    <div class="count" id="count"></div>
+    <div id="list"></div>
+  </div>
+</div>
+
+<script>
+const CATS={house:'House',flashback:'FlashBack',sertanejo:'Sertanejo / Pagode'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tracks=[];
+
+async function api(path,opts={}){
+  const r=await fetch(path,{credentials:'same-origin',...opts,headers:{...(opts.body&&typeof opts.body==='string'?{'Content-Type':'application/json'}:{}),...opts.headers}});
+  let data=null;try{data=await r.json()}catch{}
+  if(r.status===401&&path!=='/api/login'){show(false)}
+  if(!r.ok)throw new Error((data&&data.error)||('Erro '+r.status));
+  return data;
+}
+function show(authed){
+  $('loginView').classList.toggle('hidden',authed);
+  $('appView').classList.toggle('hidden',!authed);
+}
+const catOptions=(sel,withAll)=>{sel.innerHTML=(withAll?'<option value="">Todas as categorias</option>':'')+Object.entries(CATS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')};
+catOptions($('uc'),false);catOptions($('cat'),true);
+
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('loginMsg').textContent='';$('loginBtn').disabled=true;
+  try{await api('/api/login',{method:'POST',body:JSON.stringify({username:$('lu').value,password:$('lp').value})});$('lp').value='';show(true);load()}
+  catch(err){$('loginMsg').textContent=err.message}
+  $('loginBtn').disabled=false;
+});
+$('logoutBtn').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});show(false)});
+
+async function load(){
+  try{tracks=(await api('/api/tracks')).tracks;render()}catch(err){$('list').textContent=err.message}
+}
+function render(){
+  const q=$('q').value.trim().toLowerCase(),c=$('cat').value;
+  const rows=tracks.filter(t=>(!c||t.category===c)&&(!q||t.title.toLowerCase().includes(q)));
+  $('count').textContent=rows.length+' de '+tracks.length+' faixas';
+  $('list').innerHTML=rows.map(t=>`<div class="row" data-id="${t.id}">
+    <div class="t"><b>${esc(t.title)}</b><span class="m">${esc(CATS[t.category]||t.category)}${t.bpm?' · '+t.bpm+' BPM':''}${t.duration?' · '+esc(t.duration):''}${t.file?'':' · sem áudio (prévia)'}</span></div>
+    <div class="a"><button class="btn ghost sm" data-act="edit">Editar</button><button class="btn ghost sm" data-act="del">Excluir</button></div></div>`).join('')||'<p class="m">Nenhuma faixa encontrada.</p>';
+}
+$('q').addEventListener('input',render);$('cat').addEventListener('change',render);
+
+$('list').addEventListener('click',async e=>{
+  const btn=e.target.closest('button[data-act]');if(!btn)return;
+  const row=btn.closest('.row'),id=Number(row.dataset.id),t=tracks.find(x=>x.id===id);
+  if(btn.dataset.act==='del'){
+    if(!confirm('Excluir "'+t.title+'"?'+(t.file?' O arquivo de áudio também será apagado se ninguém mais usar.':'')))return;
+    try{await api('/api/tracks/'+id,{method:'DELETE'});tracks=tracks.filter(x=>x.id!==id);render()}catch(err){alert(err.message)}
+  }else if(btn.dataset.act==='edit'){
+    row.classList.add('edit');
+    row.innerHTML=`<div class="grid">
+      <div class="full"><label>Título</label><input data-f="title" value="${esc(t.title)}" maxlength="200"></div>
+      <div><label>Categoria</label><select data-f="category">${Object.entries(CATS).map(([v,l])=>`<option value="${v}"${v===t.category?' selected':''}>${l}</option>`).join('')}</select></div><div></div>
+      <div><label>BPM</label><input data-f="bpm" type="number" min="0" max="300" value="${t.bpm??''}"></div>
+      <div><label>Duração</label><input data-f="duration" maxlength="20" value="${esc(t.duration||'')}"></div></div>
+      <div class="a"><button class="btn sm" data-act="save">Salvar</button><button class="btn ghost sm" data-act="cancel">Cancelar</button></div>
+      <div class="msg err"></div>`;
+  }else if(btn.dataset.act==='cancel'){render()}
+  else if(btn.dataset.act==='save'){
+    const body={};row.querySelectorAll('[data-f]').forEach(i=>body[i.dataset.f]=i.value);
+    try{const r=await api('/api/tracks/'+id,{method:'PATCH',body:JSON.stringify(body)});Object.assign(t,r.track);render()}
+    catch(err){row.querySelector('.msg').textContent=err.message}
+  }
+});
+
+/* Upload em partes: cada parte (16 MB) vai ao Worker, que a grava direto no R2. */
+$('upForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const file=$('uf').files[0];if(!file)return;
+  const msg=$('upMsg'),bar=$('upBar'),fill=$('upFill'),btn=$('upBtn');
+  const meta={title:$('ut').value,category:$('uc').value,bpm:$('ub').value,duration:$('ud').value};
+  msg.className='msg';msg.textContent='Preparando…';btn.disabled=true;bar.style.display='block';fill.style.width='0';
+  let session=null;
+  try{
+    session=await api('/api/upload/start',{method:'POST',body:JSON.stringify({...meta,filename:file.name,size:file.size})});
+    const parts=[];const total=Math.ceil(file.size/session.partSize);
+    for(let n=1;n<=total;n++){
+      msg.textContent=`Enviando parte ${n} de ${total}…`;
+      const blob=file.slice((n-1)*session.partSize,n*session.partSize);
+      let ok=null,lastErr;
+      for(let tentativa=0;tentativa<3&&!ok;tentativa++){
+        try{ok=await api(`/api/upload/part?key=${encodeURIComponent(session.key)}&uploadId=${encodeURIComponent(session.uploadId)}&n=${n}`,{method:'PUT',body:blob})}
+        catch(err){lastErr=err}
+      }
+      if(!ok)throw lastErr;
+      parts.push(ok);fill.style.width=Math.round(n/total*100)+'%';
+    }
+    msg.textContent='Finalizando…';
+    const r=await api('/api/upload/complete?key='+encodeURIComponent(session.key)+'&uploadId='+encodeURIComponent(session.uploadId),{method:'POST',body:JSON.stringify({...meta,parts})});
+    tracks.unshift(r.track);render();
+    msg.className='msg ok';msg.textContent='Set enviado e publicado.';$('upForm').reset();
+  }catch(err){
+    if(session)fetch('/api/upload/abort?key='+encodeURIComponent(session.key)+'&uploadId='+encodeURIComponent(session.uploadId),{method:'POST'}).catch(()=>{});
+    msg.className='msg err';msg.textContent=err.message;
+  }
+  btn.disabled=false;setTimeout(()=>{bar.style.display='none'},1500);
+});
+
+fetch('/api/me',{credentials:'same-origin'}).then(r=>{if(r.ok){show(true);load()}else show(false)}).catch(()=>show(false));
+</script>
+</body>
+</html>

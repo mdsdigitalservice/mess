@@ -1,9 +1,25 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rogerio-mess-site",
+  "main": "painel/src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./site",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Só a API e os áudios passam pelo Worker; o resto é servido direto como arquivo estático.
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rogerio-mess-painel",
+      "database_id": "3b577f7e-55af-44a9-b23a-bbb44816fdc1",
+      "migrations_dir": "painel/migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "dj-rogerio-mess" }
+  ],
+  "vars": { "ADMIN_USERNAME": "admin" }
 }
