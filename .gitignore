@@ -6,3 +6,6 @@ skills/
 
 # segredo real do bridge de upload — só o .example.php é versionado
 cpanel-bridge/upload-secret.php
+
+# cache local do wrangler
+.wrangler/
