@@ -114,7 +114,7 @@ function sessionCookie(value, maxAge) {
 /* ───────────── /api/sets (público) ───────────── */
 
 async function handleSets(request, env) {
-  const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration FROM tracks ORDER BY id DESC').all();
+  const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration FROM tracks WHERE active = 1 ORDER BY position ASC, id DESC').all();
   const origin = new URL(request.url).origin;
   const sections = CATEGORIES.map((cat) => {
     const rows = results.filter((r) => r.category === cat);
@@ -225,6 +225,76 @@ async function handleLogin(request, env) {
 
 /* ───────────── faixas (autenticado) ───────────── */
 
+// Nova faixa (ou faixa que mudou de categoria) entra no topo da categoria.
+async function topPosition(env, category) {
+  const row = await env.DB.prepare('SELECT COALESCE(MIN(position), 0) - 1 AS p FROM tracks WHERE category = ?').bind(category).first();
+  return row.p;
+}
+
+async function removeTrack(env, track) {
+  await env.DB.prepare('DELETE FROM tracks WHERE id = ?').bind(track.id).run();
+  // Faixas podem compartilhar o mesmo arquivo — só apaga do R2 se mais ninguém usa.
+  if (track.file) {
+    const other = await env.DB.prepare('SELECT 1 FROM tracks WHERE file = ? LIMIT 1').bind(track.file).first();
+    if (!other) await env.MEDIA.delete(track.file);
+  }
+}
+
+async function listMedia(env) {
+  const files = {};
+  let cursor;
+  do {
+    const page = await env.MEDIA.list({ prefix: 'media/', cursor, limit: 1000 });
+    for (const o of page.objects) files[o.key] = o.size;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return files;
+}
+
+async function handleMediaStatus(env) {
+  return json({ files: await listMedia(env) });
+}
+
+async function handleReorder(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!body || !CATEGORIES.includes(body.category) || !Array.isArray(body.ids)) return json({ error: 'Dados inválidos' }, 400);
+  const ids = body.ids.map(Number);
+  if (!ids.length || ids.some((n) => !Number.isInteger(n)) || ids.length > 1000) return json({ error: 'Lista inválida' }, 400);
+  const stmt = env.DB.prepare('UPDATE tracks SET position = ? WHERE id = ? AND category = ?');
+  await env.DB.batch(ids.map((id, i) => stmt.bind(i, id, body.category)));
+  return json({ ok: true });
+}
+
+async function handleBulk(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!body || !Array.isArray(body.ids) || !body.ids.length || body.ids.length > 500) return json({ error: 'Seleção inválida' }, 400);
+  const ids = body.ids.map(Number);
+  if (ids.some((n) => !Number.isInteger(n))) return json({ error: 'Seleção inválida' }, 400);
+  const marks = ids.map(() => '?').join(',');
+  const { results } = await env.DB.prepare(`SELECT * FROM tracks WHERE id IN (${marks})`).bind(...ids).all();
+
+  if (body.action === 'show' || body.action === 'hide') {
+    await env.DB.prepare(`UPDATE tracks SET active = ? WHERE id IN (${marks})`).bind(body.action === 'show' ? 1 : 0, ...ids).run();
+  } else if (body.action === 'category') {
+    if (!CATEGORIES.includes(body.category)) return json({ error: 'Categoria inválida.' }, 400);
+    let pos = await topPosition(env, body.category);
+    const stmt = env.DB.prepare('UPDATE tracks SET category = ?, position = ? WHERE id = ?');
+    await env.DB.batch(results.map((t) => stmt.bind(body.category, pos--, t.id)));
+  } else if (body.action === 'delete') {
+    for (const t of results) await removeTrack(env, t);
+  } else {
+    return json({ error: 'Ação inválida' }, 400);
+  }
+  return json({ ok: true, count: results.length });
+}
+
+async function handleExport(env) {
+  const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, position, active, created_at FROM tracks ORDER BY category, position').all();
+  return new Response(JSON.stringify({ exportedAt: new Date().toISOString(), tracks: results }, null, 2), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="sets-backup.json"', 'Cache-Control': 'no-store' },
+  });
+}
+
 function validMeta(body, { partial }) {
   const out = {};
   if (!partial || 'title' in body) {
@@ -241,6 +311,10 @@ function validMeta(body, { partial }) {
     if (b !== null && (!Number.isInteger(b) || b < 0 || b > 300)) return { error: 'BPM inválido (0 a 300).' };
     out.bpm = b;
   }
+  if ('active' in body) {
+    if (![0, 1, true, false].includes(body.active)) return { error: 'Valor de visibilidade inválido.' };
+    out.active = body.active ? 1 : 0;
+  }
   if (!partial || 'duration' in body) {
     const d = typeof body.duration === 'string' ? body.duration.trim() : '';
     if (d.length > 20) return { error: 'Duração inválida.' };
@@ -251,7 +325,7 @@ function validMeta(body, { partial }) {
 
 async function handleTracks(request, env, id) {
   if (request.method === 'GET' && id === null) {
-    const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, created_at FROM tracks ORDER BY id DESC').all();
+    const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, position, active, created_at FROM tracks ORDER BY category, position ASC, id DESC').all();
     return json({ tracks: results });
   }
   if (id === null) return json({ error: 'Método não permitido' }, 405);
@@ -266,6 +340,10 @@ async function handleTracks(request, env, id) {
     if (error) return json({ error }, 400);
     const keys = Object.keys(value);
     if (!keys.length) return json({ error: 'Nada para atualizar' }, 400);
+    if (value.category && value.category !== existing.category) {
+      value.position = await topPosition(env, value.category);
+      keys.push('position');
+    }
     // `keys` vem do validador acima (só title/category/bpm/duration), nunca direto do cliente.
     await env.DB.prepare(`UPDATE tracks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
       .bind(...keys.map((k) => value[k]), id)
@@ -275,12 +353,7 @@ async function handleTracks(request, env, id) {
   }
 
   if (request.method === 'DELETE') {
-    await env.DB.prepare('DELETE FROM tracks WHERE id = ?').bind(id).run();
-    // Três faixas compartilham arquivo com outra — só apaga do R2 se mais ninguém usa.
-    if (existing.file) {
-      const other = await env.DB.prepare('SELECT 1 FROM tracks WHERE file = ? LIMIT 1').bind(existing.file).first();
-      if (!other) await env.MEDIA.delete(existing.file);
-    }
+    await removeTrack(env, existing);
     return json({ ok: true });
   }
   return json({ error: 'Método não permitido' }, 405);
@@ -345,8 +418,8 @@ async function handleUpload(request, env, action, url) {
       return json({ error: 'O conteúdo do arquivo não parece ser um MP3 válido.' }, 400);
     }
     try {
-      const res = await env.DB.prepare('INSERT INTO tracks (title, file, category, bpm, duration) VALUES (?, ?, ?, ?, ?)')
-        .bind(value.title, key, value.category, value.bpm, value.duration)
+      const res = await env.DB.prepare('INSERT INTO tracks (title, file, category, bpm, duration, position) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(value.title, key, value.category, value.bpm, value.duration, await topPosition(env, value.category))
         .run();
       const track = await env.DB.prepare('SELECT * FROM tracks WHERE id = ?').bind(res.meta.last_row_id).first();
       return json({ track, size: obj.size }, 201);
@@ -392,6 +465,10 @@ export default {
 
     if (path === '/api/me' && method === 'GET') return json({ user: session.sub });
     if (path === '/api/password' && method === 'POST') return handlePassword(request, env);
+    if (path === '/api/tracks/reorder' && method === 'POST') return handleReorder(request, env);
+    if (path === '/api/tracks/bulk' && method === 'POST') return handleBulk(request, env);
+    if (path === '/api/media-status' && method === 'GET') return handleMediaStatus(env);
+    if (path === '/api/export' && method === 'GET') return handleExport(env);
     if (path === '/api/tracks') return handleTracks(request, env, null);
     const t = path.match(/^\/api\/tracks\/(\d+)$/);
     if (t) return handleTracks(request, env, Number(t[1]));

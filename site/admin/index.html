@@ -2,41 +2,70 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b0b0f">
 <title>Painel · Rogério Mess</title>
 <link rel="icon" href="/favicon.png">
 <style>
-:root{--bg:#0b0b0f;--bg1:#14151a;--bg2:#1c1d24;--fg:#f2f2f4;--fg2:#a9abb5;--fg3:#6f7280;--line:rgba(255,255,255,.09);--accent:#e31f25;--ok:#2fbf71}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+:root{--bg:#0b0b0f;--bg1:#14151a;--bg2:#1c1d24;--fg:#f2f2f4;--fg2:#a9abb5;--fg3:#6f7280;--line:rgba(255,255,255,.09);--accent:#e31f25;--ok:#2fbf71;--warn:#e8a33d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 button,input,select{font:inherit;color:inherit}
-h1{font-size:1.15rem;margin:0;font-weight:600}
-.wrap{max-width:1000px;margin:0 auto;padding:20px 16px 80px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
-.btn{background:var(--accent);border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600;min-height:44px}
+h1{font-size:1.1rem;margin:0;font-weight:600}
+.wrap{max-width:980px;margin:0 auto;padding:16px 14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.btn{background:var(--accent);border:0;border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:600;min-height:44px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.ghost{background:transparent;border:1px solid var(--line)}
-.btn.sm{padding:6px 10px;min-height:36px;font-size:.85rem}
-.card{background:var(--bg1);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
-.card h2{margin:0 0 14px;font-size:1rem}
-label{display:block;font-size:.8rem;color:var(--fg2);margin-bottom:4px}
-input,select{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;font-size:16px}
-input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
-.grid{display:grid;grid-template-columns:2fr 1fr 90px 90px;gap:12px}
-.grid .full{grid-column:1/-1}
-.msg{font-size:.88rem;margin-top:10px;min-height:1.2em}.msg.err{color:#ff7b7f}.msg.ok{color:var(--ok)}
-.bar{height:8px;background:var(--bg2);border-radius:99px;overflow:hidden;margin-top:12px;display:none}
-.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tools input{flex:1;min-width:160px}.tools select{width:auto;min-width:150px}
-.row{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
-.row .t{min-width:0}.row .t b{display:block;font-weight:500;overflow-wrap:anywhere}
-.row .m{color:var(--fg3);font-size:.8rem}.row .a{display:flex;gap:8px}
-.row.edit{grid-template-columns:1fr}.row.edit .grid{grid-template-columns:2fr 1fr 90px 90px}
+.btn.ghost{background:var(--bg2);border:1px solid var(--line)}
+.btn.sm{padding:6px 11px;min-height:38px;font-size:.85rem;border-radius:9px}
+.btn.danger{color:#ff8a8e}
+.card{background:var(--bg1);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+details.card>summary{cursor:pointer;font-weight:600;list-style:none;min-height:28px;display:flex;align-items:center;justify-content:space-between}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"＋";color:var(--fg3)}details[open].card>summary::after{content:"－"}
+details.card[open]>summary{margin-bottom:14px}
+label{display:block;font-size:.78rem;color:var(--fg2);margin-bottom:4px}
+input,select{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--accent);flex:none}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.grid .c2{grid-column:span 2}.grid .c4{grid-column:1/-1}
+.msg{font-size:.88rem;margin-top:10px;min-height:1.1em}.msg.err{color:#ff7b7f}.msg.ok{color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}
+.stat{background:var(--bg1);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:1.25rem;line-height:1.2}.stat span{font-size:.7rem;color:var(--fg3);text-transform:uppercase;letter-spacing:.04em}
+.stat.warn b{color:var(--warn)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;position:sticky;top:0;background:var(--bg);z-index:5;-webkit-overflow-scrolling:touch}
+.tab{flex:none;background:var(--bg1);border:1px solid var(--line);border-radius:99px;padding:9px 15px;cursor:pointer;min-height:42px;white-space:nowrap;font-weight:500}
+.tab small{color:var(--fg3);margin-left:5px}
+.tab[aria-selected=true]{background:var(--accent);border-color:var(--accent)}.tab[aria-selected=true] small{color:#fff9}
+.tools{display:flex;gap:8px;margin-bottom:8px}.tools input{flex:1;min-width:0}.tools select{width:auto;max-width:48%}
+.count{color:var(--fg3);font-size:.82rem;margin:2px 2px 6px;display:flex;justify-content:space-between;gap:8px}
+.row{display:grid;grid-template-columns:auto auto 1fr;gap:6px 10px;align-items:start;padding:11px 4px;border-top:1px solid var(--line)}
+.row.hid .t b{opacity:.55;text-decoration:line-through}
+.row.playing{background:rgba(227,31,37,.09);border-radius:10px}
+.play{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);cursor:pointer;display:grid;place-items:center;flex:none;padding:0}
+.play:disabled{opacity:.3;cursor:not-allowed}
+.t{min-width:0}.t b{display:block;font-weight:500;overflow-wrap:anywhere}
+.m{color:var(--fg3);font-size:.78rem;display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
+.chip{font-size:.68rem;padding:1px 7px;border-radius:99px;background:var(--bg2);color:var(--fg2)}
+.chip.err{background:#3a1416;color:#ff8a8e}.chip.warn{background:#3a2c12;color:var(--warn)}.chip.ok{background:#12301f;color:var(--ok)}
+.a{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px}
+.row.edit{display:block}
+.chk{padding-top:10px}
+.bar{height:8px;background:var(--bg2);border-radius:99px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.q{border-top:1px solid var(--line);padding:12px 0}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg1);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.dock .in{max-width:980px;margin:0 auto}
+#bulk{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#bulk.on{display:flex}#bulk span{font-size:.85rem;color:var(--fg2);flex:1 0 100%}
+#bulk select{width:auto;flex:1;min-width:130px}
+#player{display:none;margin-bottom:6px}#player.on{display:block}
+#player .pt{font-size:.8rem;color:var(--fg2);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+audio{width:100%;height:40px}
 .login{max-width:360px;margin:12vh auto}
-.count{color:var(--fg3);font-size:.85rem;margin-bottom:6px}
 .hidden{display:none!important}
-@media(max-width:640px){.grid,.row.edit .grid{grid-template-columns:1fr 1fr}.grid .full,.row.edit .grid .full{grid-column:1/-1}.row{grid-template-columns:1fr}}
+@media(max-width:640px){.stats{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr 1fr}.grid .c2{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -45,7 +74,7 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
   <div class="card">
     <h1 style="margin-bottom:16px">Painel · Rogério Mess</h1>
     <form id="loginForm">
-      <div style="margin-bottom:12px"><label for="lu">Usuário</label><input id="lu" autocomplete="username" required></div>
+      <div style="margin-bottom:12px"><label for="lu">Usuário</label><input id="lu" autocomplete="username" autocapitalize="none" required></div>
       <div style="margin-bottom:14px"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" required></div>
       <button class="btn" style="width:100%" id="loginBtn">Entrar</button>
       <div class="msg err" id="loginMsg" role="alert"></div>
@@ -56,54 +85,64 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 <div id="appView" class="wrap hidden">
   <div class="top"><h1>Sets · Rogério Mess</h1><button class="btn ghost sm" id="logoutBtn">Sair</button></div>
 
-  <div class="card">
-    <h2>Enviar novo set (MP3)</h2>
+  <div class="stats" id="stats"></div>
+
+  <details class="card" id="upCard">
+    <summary>Enviar novos sets (MP3)</summary>
     <form id="upForm">
       <div class="grid">
-        <div class="full"><label for="uf">Arquivo MP3</label><input id="uf" type="file" accept=".mp3,audio/mpeg" required></div>
-        <div class="full"><label for="ut">Título</label><input id="ut" maxlength="200" required></div>
-        <div><label for="uc">Categoria</label><select id="uc"></select></div>
-        <div></div>
-        <div><label for="ub">BPM</label><input id="ub" type="number" min="0" max="300" inputmode="numeric"></div>
-        <div><label for="ud">Duração</label><input id="ud" maxlength="20" placeholder="1:02:30"></div>
+        <div class="c4"><label for="uf">Arquivos MP3 (pode escolher vários)</label><input id="uf" type="file" accept=".mp3,audio/mpeg" multiple></div>
+        <div class="c2"><label for="uc">Categoria de todos</label><select id="uc"></select></div>
       </div>
-      <div style="margin-top:14px"><button class="btn" id="upBtn">Enviar</button></div>
-      <div class="bar" id="upBar"><i id="upFill"></i></div>
+      <div id="queue"></div>
+      <div style="margin-top:12px"><button class="btn" id="upBtn" disabled>Enviar</button></div>
       <div class="msg" id="upMsg" role="status"></div>
     </form>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>Alterar senha</h2>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Categorias"></div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Buscar pelo título" aria-label="Buscar">
+    <select id="flt" aria-label="Filtro">
+      <option value="">Todas</option><option value="nofile">Sem arquivo</option><option value="hidden">Ocultas</option>
+    </select>
+  </div>
+  <div class="count"><span id="count"></span><label style="margin:0;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="all"> Selecionar todas</label></div>
+  <div id="list"></div>
+
+  <details class="card" style="margin-top:18px">
+    <summary>Conta e backup</summary>
     <form id="pwForm">
       <div class="grid">
-        <div class="full"><label for="pc">Senha atual</label><input id="pc" type="password" autocomplete="current-password" required></div>
-        <div class="full"><label for="pn">Nova senha (mínimo 12 caracteres)</label><input id="pn" type="password" autocomplete="new-password" minlength="12" required></div>
+        <div class="c2"><label for="pc">Senha atual</label><input id="pc" type="password" autocomplete="current-password" required></div>
+        <div class="c2"><label for="pn">Nova senha (mín. 12 caracteres)</label><input id="pn" type="password" autocomplete="new-password" minlength="12" required></div>
       </div>
-      <div style="margin-top:14px"><button class="btn" id="pwBtn">Salvar nova senha</button></div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pwBtn">Salvar nova senha</button><a class="btn ghost" href="/api/export" style="display:inline-flex;align-items:center;text-decoration:none">Baixar backup (JSON)</a></div>
       <div class="msg" id="pwMsg" role="status"></div>
     </form>
-  </div>
-
-  <div class="card">
-    <h2>Faixas</h2>
-    <div class="tools">
-      <input id="q" type="search" placeholder="Buscar pelo título" aria-label="Buscar">
-      <select id="cat" aria-label="Categoria"></select>
-    </div>
-    <div class="count" id="count"></div>
-    <div id="list"></div>
-  </div>
+  </details>
 </div>
+
+<div class="dock hidden" id="dock"><div class="in">
+  <div id="bulk">
+    <span id="bulkInfo"></span>
+    <select id="bulkCat" aria-label="Mover para"><option value="">Mover para…</option></select>
+    <button class="btn ghost sm" data-bulk="show">Publicar</button>
+    <button class="btn ghost sm" data-bulk="hide">Ocultar</button>
+    <button class="btn ghost sm danger" data-bulk="delete">Excluir</button>
+  </div>
+  <div id="player"><div class="pt" id="pTitle"></div><audio id="aud" controls preload="none"></audio></div>
+</div></div>
 
 <script>
 const CATS={house:'House',flashback:'FlashBack',sertanejo:'Sertanejo / Pagode'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let tracks=[];
+let tracks=[],media={},tab='',selected=new Set(),playingId=null;
 
 async function api(path,opts={}){
-  const r=await fetch(path,{credentials:'same-origin',...opts,headers:{...(opts.body&&typeof opts.body==='string'?{'Content-Type':'application/json'}:{}),...opts.headers}});
+  const isJson=opts.body&&typeof opts.body==='string';
+  const r=await fetch(path,{credentials:'same-origin',...opts,headers:{...(isJson?{'Content-Type':'application/json'}:{}),...opts.headers}});
   let data=null;try{data=await r.json()}catch{}
   if(r.status===401&&path!=='/api/login'){show(false)}
   if(!r.ok)throw new Error((data&&data.error)||('Erro '+r.status));
@@ -112,54 +151,130 @@ async function api(path,opts={}){
 function show(authed){
   $('loginView').classList.toggle('hidden',authed);
   $('appView').classList.toggle('hidden',!authed);
+  $('dock').classList.toggle('hidden',!authed);
 }
-const catOptions=(sel,withAll)=>{sel.innerHTML=(withAll?'<option value="">Todas as categorias</option>':'')+Object.entries(CATS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')};
-catOptions($('uc'),false);catOptions($('cat'),true);
+const opts=(withAll,ph)=>(ph?`<option value="">${ph}</option>`:'')+(withAll?'<option value="">Todas</option>':'')+Object.entries(CATS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+$('uc').innerHTML=opts(false);$('bulkCat').innerHTML=opts(false,'Mover para…');
 
+/* ── login ── */
 $('loginForm').addEventListener('submit',async e=>{
   e.preventDefault();$('loginMsg').textContent='';$('loginBtn').disabled=true;
-  try{await api('/api/login',{method:'POST',body:JSON.stringify({username:$('lu').value,password:$('lp').value})});$('lp').value='';show(true);load()}
+  try{await api('/api/login',{method:'POST',body:JSON.stringify({username:$('lu').value.trim(),password:$('lp').value})});$('lp').value='';show(true);load()}
   catch(err){$('loginMsg').textContent=err.message}
   $('loginBtn').disabled=false;
 });
 $('logoutBtn').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});show(false)});
 
+/* ── dados ── */
 async function load(){
-  try{tracks=(await api('/api/tracks')).tracks;render()}catch(err){$('list').textContent=err.message}
+  try{
+    const [t,m]=await Promise.all([api('/api/tracks'),api('/api/media-status')]);
+    tracks=t.tracks;media=m.files;selected.clear();render();
+  }catch(err){$('list').textContent=err.message}
 }
-function render(){
-  const q=$('q').value.trim().toLowerCase(),c=$('cat').value;
-  const rows=tracks.filter(t=>(!c||t.category===c)&&(!q||t.title.toLowerCase().includes(q)));
-  $('count').textContent=rows.length+' de '+tracks.length+' faixas';
-  $('list').innerHTML=rows.map(t=>`<div class="row" data-id="${t.id}">
-    <div class="t"><b>${esc(t.title)}</b><span class="m">${esc(CATS[t.category]||t.category)}${t.bpm?' · '+t.bpm+' BPM':''}${t.duration?' · '+esc(t.duration):''}${t.file?'':' · sem áudio (prévia)'}</span></div>
-    <div class="a"><button class="btn ghost sm" data-act="edit">Editar</button><button class="btn ghost sm" data-act="del">Excluir</button></div></div>`).join('')||'<p class="m">Nenhuma faixa encontrada.</p>';
-}
-$('q').addEventListener('input',render);$('cat').addEventListener('change',render);
+const inCat=c=>tracks.filter(t=>t.category===c).sort((a,b)=>a.position-b.position||b.id-a.id);
+const fmtMB=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':Math.round(b/1048576)+' MB';
+const missing=t=>t.file&&!(t.file in media);
 
-$('list').addEventListener('click',async e=>{
-  const btn=e.target.closest('button[data-act]');if(!btn)return;
-  const row=btn.closest('.row'),id=Number(row.dataset.id),t=tracks.find(x=>x.id===id);
-  if(btn.dataset.act==='del'){
-    if(!confirm('Excluir "'+t.title+'"?'+(t.file?' O arquivo de áudio também será apagado se ninguém mais usar.':'')))return;
-    try{await api('/api/tracks/'+id,{method:'DELETE'});tracks=tracks.filter(x=>x.id!==id);render()}catch(err){alert(err.message)}
-  }else if(btn.dataset.act==='edit'){
-    row.classList.add('edit');
-    row.innerHTML=`<div class="grid">
-      <div class="full"><label>Título</label><input data-f="title" value="${esc(t.title)}" maxlength="200"></div>
-      <div><label>Categoria</label><select data-f="category">${Object.entries(CATS).map(([v,l])=>`<option value="${v}"${v===t.category?' selected':''}>${l}</option>`).join('')}</select></div><div></div>
-      <div><label>BPM</label><input data-f="bpm" type="number" min="0" max="300" value="${t.bpm??''}"></div>
-      <div><label>Duração</label><input data-f="duration" maxlength="20" value="${esc(t.duration||'')}"></div></div>
-      <div class="a"><button class="btn sm" data-act="save">Salvar</button><button class="btn ghost sm" data-act="cancel">Cancelar</button></div>
-      <div class="msg err"></div>`;
-  }else if(btn.dataset.act==='cancel'){render()}
-  else if(btn.dataset.act==='save'){
-    const body={};row.querySelectorAll('[data-f]').forEach(i=>body[i.dataset.f]=i.value);
-    try{const r=await api('/api/tracks/'+id,{method:'PATCH',body:JSON.stringify(body)});Object.assign(t,r.track);render()}
-    catch(err){row.querySelector('.msg').textContent=err.message}
-  }
+function render(){
+  // estatísticas
+  const sem=tracks.filter(t=>!t.file).length,aus=tracks.filter(missing).length,oc=tracks.filter(t=>!t.active).length;
+  const bytes=Object.values(media).reduce((a,b)=>a+b,0);
+  $('stats').innerHTML=[['Faixas',tracks.length],['No ar',tracks.length-oc],['Ocultas',oc],['Arquivo ausente',aus,aus?'warn':''],['Espaço no R2',fmtMB(bytes)]]
+    .map(([l,v,c])=>`<div class="stat ${c||''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  // abas
+  $('tabs').innerHTML=[['','Todas',tracks.length],...Object.entries(CATS).map(([v,l])=>[v,l,tracks.filter(t=>t.category===v).length])]
+    .map(([v,l,n])=>`<button class="tab" role="tab" data-tab="${v}" aria-selected="${tab===v}">${esc(l)}<small>${n}</small></button>`).join('');
+  // lista
+  const q=$('q').value.trim().toLowerCase(),f=$('flt').value;
+  let rows=tab?inCat(tab):tracks.slice().sort((a,b)=>Object.keys(CATS).indexOf(a.category)-Object.keys(CATS).indexOf(b.category)||a.position-b.position||b.id-a.id);
+  rows=rows.filter(t=>(!q||t.title.toLowerCase().includes(q))&&(!f||(f==='nofile'?(!t.file||missing(t)):!t.active)));
+  const canMove=!!tab&&!q&&!f;
+  $('count').textContent=rows.length+' faixa'+(rows.length===1?'':'s');
+  $('all').checked=rows.length>0&&rows.every(t=>selected.has(t.id));
+  $('list').innerHTML=rows.map((t,i)=>{
+    const chips=[t.active?'':'<span class="chip warn">Oculta</span>',!t.file?'<span class="chip">Só prévia</span>':missing(t)?'<span class="chip err">Arquivo ausente no R2</span>':'',tab?'':`<span class="chip">${esc(CATS[t.category])}</span>`].join('');
+    return `<div class="row ${t.active?'':'hid'} ${playingId===t.id?'playing':''}" data-id="${t.id}">
+      <div class="chk"><input type="checkbox" data-sel aria-label="Selecionar" ${selected.has(t.id)?'checked':''}></div>
+      <button class="play" data-act="play" aria-label="Ouvir" ${t.file&&!missing(t)?'':'disabled'}>${playingId===t.id&&!$('aud').paused?'⏸':'▶'}</button>
+      <div class="t"><b>${esc(t.title)}</b><div class="m">${t.bpm?`<span>${t.bpm} BPM</span>`:''}${t.duration?`<span>${esc(t.duration)}</span>`:''}${t.file&&media[t.file]?`<span>${fmtMB(media[t.file])}</span>`:''}${chips}</div></div>
+      <div class="a">
+        ${canMove?`<button class="btn ghost sm" data-act="up" aria-label="Subir" ${i===0?'disabled':''}>↑</button><button class="btn ghost sm" data-act="down" aria-label="Descer" ${i===rows.length-1?'disabled':''}>↓</button>`:''}
+        <button class="btn ghost sm" data-act="edit">Editar</button>
+        <button class="btn ghost sm" data-act="toggle">${t.active?'Ocultar':'Publicar'}</button>
+        <button class="btn ghost sm danger" data-act="del">Excluir</button>
+      </div></div>`;
+  }).join('')||'<p class="m" style="padding:14px 4px">Nenhuma faixa encontrada.</p>';
+  // barra de seleção
+  const n=selected.size;$('bulk').classList.toggle('on',n>0);$('bulkInfo').textContent=n+' selecionada'+(n===1?'':'s');
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;selected.clear();render()}});
+$('q').addEventListener('input',render);$('flt').addEventListener('change',render);
+$('all').addEventListener('change',e=>{
+  const q=$('q').value.trim().toLowerCase(),f=$('flt').value;
+  const rows=(tab?tracks.filter(t=>t.category===tab):tracks).filter(t=>(!q||t.title.toLowerCase().includes(q))&&(!f||(f==='nofile'?(!t.file||missing(t)):!t.active)));
+  rows.forEach(t=>e.target.checked?selected.add(t.id):selected.delete(t.id));render();
 });
 
+/* ── ações por faixa ── */
+$('list').addEventListener('change',e=>{
+  if(!e.target.matches('[data-sel]'))return;
+  const id=Number(e.target.closest('.row').dataset.id);e.target.checked?selected.add(id):selected.delete(id);render();
+});
+async function move(t,dir){
+  const list=inCat(t.category),i=list.findIndex(x=>x.id===t.id),j=i+dir;
+  if(j<0||j>=list.length)return;
+  [list[i],list[j]]=[list[j],list[i]];
+  try{await api('/api/tracks/reorder',{method:'POST',body:JSON.stringify({category:t.category,ids:list.map(x=>x.id)})});list.forEach((x,k)=>x.position=k);render()}
+  catch(err){alert(err.message)}
+}
+$('list').addEventListener('click',async e=>{
+  const btn=e.target.closest('button[data-act]');if(!btn)return;
+  const row=btn.closest('.row'),id=Number(row.dataset.id),t=tracks.find(x=>x.id===id),act=btn.dataset.act;
+  try{
+    if(act==='play'){
+      const aud=$('aud');
+      if(playingId===id){aud.paused?aud.play():aud.pause();return}
+      playingId=id;$('player').classList.add('on');$('pTitle').textContent=t.title;
+      aud.src='/media/'+encodeURIComponent(t.file.replace(/^media\//,''));aud.play().catch(()=>{});render();
+    }else if(act==='up')await move(t,-1);
+    else if(act==='down')await move(t,1);
+    else if(act==='toggle'){const r=await api('/api/tracks/'+id,{method:'PATCH',body:JSON.stringify({active:!t.active})});Object.assign(t,r.track);render()}
+    else if(act==='del'){
+      if(!confirm('Excluir "'+t.title+'"?'+(t.file?' O arquivo de áudio também será apagado se nenhuma outra faixa usar.':'')))return;
+      await api('/api/tracks/'+id,{method:'DELETE'});if(playingId===id){$('aud').pause();$('player').classList.remove('on');playingId=null}load();
+    }else if(act==='edit'){
+      row.className='row edit';
+      row.innerHTML=`<div class="grid">
+        <div class="c4"><label>Título</label><input data-f="title" value="${esc(t.title)}" maxlength="200"></div>
+        <div class="c2"><label>Categoria</label><select data-f="category">${Object.entries(CATS).map(([v,l])=>`<option value="${v}"${v===t.category?' selected':''}>${l}</option>`).join('')}</select></div>
+        <div><label>BPM</label><input data-f="bpm" type="number" min="0" max="300" inputmode="numeric" value="${t.bpm??''}"></div>
+        <div><label>Duração</label><input data-f="duration" maxlength="20" value="${esc(t.duration||'')}"></div></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="save">Salvar</button><button class="btn ghost sm" data-act="cancel">Cancelar</button></div><div class="msg err"></div>`;
+    }else if(act==='cancel')render();
+    else if(act==='save'){
+      const body={};row.querySelectorAll('[data-f]').forEach(i=>body[i.dataset.f]=i.value);
+      const r=await api('/api/tracks/'+id,{method:'PATCH',body:JSON.stringify(body)});Object.assign(t,r.track);render();
+    }
+  }catch(err){const m=row.querySelector('.msg');m?m.textContent=err.message:alert(err.message)}
+});
+$('aud').addEventListener('ended',()=>{playingId=null;render()});
+$('aud').addEventListener('pause',()=>{if($('aud').ended)return;render()});
+$('aud').addEventListener('play',()=>render());
+
+/* ── ações em massa ── */
+$('bulk').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-bulk]');if(!b)return;
+  const ids=[...selected],a=b.dataset.bulk;
+  if(a==='delete'&&!confirm('Excluir '+ids.length+' faixa(s)? Arquivos sem outro uso serão apagados do R2.'))return;
+  try{await api('/api/tracks/bulk',{method:'POST',body:JSON.stringify({ids,action:a})});load()}catch(err){alert(err.message)}
+});
+$('bulkCat').addEventListener('change',async e=>{
+  const c=e.target.value;if(!c)return;const ids=[...selected];
+  try{await api('/api/tracks/bulk',{method:'POST',body:JSON.stringify({ids,action:'category',category:c})});e.target.value='';load()}catch(err){alert(err.message)}
+});
+
+/* ── conta ── */
 $('pwForm').addEventListener('submit',async e=>{
   e.preventDefault();const m=$('pwMsg');m.className='msg';m.textContent='';$('pwBtn').disabled=true;
   try{await api('/api/password',{method:'POST',body:JSON.stringify({current:$('pc').value,next:$('pn').value})});m.className='msg ok';m.textContent='Senha alterada.';$('pwForm').reset()}
@@ -167,37 +282,50 @@ $('pwForm').addEventListener('submit',async e=>{
   $('pwBtn').disabled=false;
 });
 
-/* Upload em partes: cada parte (16 MB) vai ao Worker, que a grava direto no R2. */
-$('upForm').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const file=$('uf').files[0];if(!file)return;
-  const msg=$('upMsg'),bar=$('upBar'),fill=$('upFill'),btn=$('upBtn');
-  const meta={title:$('ut').value,category:$('uc').value,bpm:$('ub').value,duration:$('ud').value};
-  msg.className='msg';msg.textContent='Preparando…';btn.disabled=true;bar.style.display='block';fill.style.width='0';
-  let session=null;
+/* ── upload em fila: cada MP3 é enviado em partes de 16 MB direto ao R2 ── */
+let queue=[];
+const titleFrom=n=>n.replace(/\.mp3$/i,'').replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim();
+function renderQueue(){
+  $('queue').innerHTML=queue.map((q,i)=>`<div class="q" data-i="${i}">
+    <label>${esc(q.file.name)} · ${fmtMB(q.file.size)}</label>
+    <input data-qt value="${esc(q.title)}" maxlength="200" aria-label="Título" ${q.state?'disabled':''}>
+    <div class="bar"><i style="width:${q.pct||0}%"></i></div>
+    <div class="msg ${q.state==='ok'?'ok':q.state==='err'?'err':''}">${esc(q.note||'')}</div></div>`).join('');
+  $('upBtn').disabled=!queue.some(q=>!q.state);
+}
+$('uf').addEventListener('change',()=>{
+  queue=[...$('uf').files].map(file=>({file,title:titleFrom(file.name)}));renderQueue();
+});
+$('queue').addEventListener('input',e=>{if(e.target.matches('[data-qt]'))queue[Number(e.target.closest('.q').dataset.i)].title=e.target.value});
+async function sendOne(q,category){
+  let s=null;
   try{
-    session=await api('/api/upload/start',{method:'POST',body:JSON.stringify({...meta,filename:file.name,size:file.size})});
-    const parts=[];const total=Math.ceil(file.size/session.partSize);
+    q.note='Preparando…';renderQueue();
+    s=await api('/api/upload/start',{method:'POST',body:JSON.stringify({title:q.title,category,bpm:'',duration:'',filename:q.file.name,size:q.file.size})});
+    const parts=[],total=Math.ceil(q.file.size/s.partSize),base=`key=${encodeURIComponent(s.key)}&uploadId=${encodeURIComponent(s.uploadId)}`;
     for(let n=1;n<=total;n++){
-      msg.textContent=`Enviando parte ${n} de ${total}…`;
-      const blob=file.slice((n-1)*session.partSize,n*session.partSize);
-      let ok=null,lastErr;
-      for(let tentativa=0;tentativa<3&&!ok;tentativa++){
-        try{ok=await api(`/api/upload/part?key=${encodeURIComponent(session.key)}&uploadId=${encodeURIComponent(session.uploadId)}&n=${n}`,{method:'PUT',body:blob})}
-        catch(err){lastErr=err}
-      }
-      if(!ok)throw lastErr;
-      parts.push(ok);fill.style.width=Math.round(n/total*100)+'%';
+      q.note=`Enviando parte ${n} de ${total}…`;renderQueue();
+      const blob=q.file.slice((n-1)*s.partSize,n*s.partSize);let ok=null,last;
+      for(let k=0;k<3&&!ok;k++){try{ok=await api(`/api/upload/part?${base}&n=${n}`,{method:'PUT',body:blob})}catch(err){last=err}}
+      if(!ok)throw last;parts.push(ok);q.pct=Math.round(n/total*100);
     }
-    msg.textContent='Finalizando…';
-    const r=await api('/api/upload/complete?key='+encodeURIComponent(session.key)+'&uploadId='+encodeURIComponent(session.uploadId),{method:'POST',body:JSON.stringify({...meta,parts})});
-    tracks.unshift(r.track);render();
-    msg.className='msg ok';msg.textContent='Set enviado e publicado.';$('upForm').reset();
+    q.note='Finalizando…';renderQueue();
+    await api(`/api/upload/complete?${base}`,{method:'POST',body:JSON.stringify({title:q.title,category,bpm:'',duration:'',parts})});
+    q.state='ok';q.note='Enviado e publicado.';q.pct=100;
   }catch(err){
-    if(session)fetch('/api/upload/abort?key='+encodeURIComponent(session.key)+'&uploadId='+encodeURIComponent(session.uploadId),{method:'POST'}).catch(()=>{});
-    msg.className='msg err';msg.textContent=err.message;
+    if(s)fetch(`/api/upload/abort?key=${encodeURIComponent(s.key)}&uploadId=${encodeURIComponent(s.uploadId)}`,{method:'POST'}).catch(()=>{});
+    q.state='err';q.note=err.message;
   }
-  btn.disabled=false;setTimeout(()=>{bar.style.display='none'},1500);
+  renderQueue();
+}
+$('upForm').addEventListener('submit',async e=>{
+  e.preventDefault();const cat=$('uc').value;$('upBtn').disabled=true;$('upMsg').textContent='';
+  for(const q of queue){if(!q.state&&q.title.trim())await sendOne(q,cat);else if(!q.state){q.state='err';q.note='Informe um título.'}}
+  const ok=queue.filter(q=>q.state==='ok').length;
+  $('upMsg').className='msg '+(ok===queue.length?'ok':'err');$('upMsg').textContent=ok+' de '+queue.length+' enviado(s).';
+  if(ok){await load()}
+  if(ok===queue.length){queue=[];$('uf').value='';setTimeout(renderQueue,1800)}
+  renderQueue();
 });
 
 fetch('/api/me',{credentials:'same-origin'}).then(r=>{if(r.ok){show(true);load()}else show(false)}).catch(()=>show(false));
