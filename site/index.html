@@ -173,37 +173,6 @@ svg{display:block}
 }
 .btn-ghost:hover{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.12)}
 
-/* ── SOCIAL LOCKER (Follow to Download) ──────────── */
-.lock-overlay{
-  position:fixed;inset:0;z-index:9999;
-  background:rgba(0,0,0,.75);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  display:flex;align-items:center;justify-content:center;padding:20px;
-  opacity:0;transition:opacity var(--dur-med) var(--ease-out);
-}
-.lock-overlay[hidden]{display:none}
-.lock-overlay.is-open{opacity:1}
-.lock-modal{
-  position:relative;width:100%;max-width:380px;
-  background:var(--bg-1);border:1px solid var(--w-08);border-radius:var(--r-md);
-  padding:32px 28px;text-align:left;
-  transform:translateY(12px) scale(.98);transition:transform var(--dur-med) var(--ease-out);
-  box-shadow:0 24px 64px -12px rgba(0,0,0,.6);
-}
-.lock-overlay.is-open .lock-modal{transform:translateY(0) scale(1)}
-.lock-close{
-  position:absolute;top:16px;right:16px;
-  width:32px;height:32px;display:flex;align-items:center;justify-content:center;
-  color:var(--fg-3);border-radius:var(--r-pill);transition:color var(--dur-fast),background var(--dur-fast);
-}
-.lock-close:hover{color:var(--fg);background:var(--w-06)}
-.lock-h{font-family:var(--font-display);font-size:1.4rem;font-weight:700;line-height:1.2;margin-bottom:12px}
-.lock-h em{font-style:normal;color:var(--accent)}
-.lock-p{font-size:.85rem;color:var(--fg-2);line-height:1.6;margin-bottom:22px}
-.lock-follow{width:100%;justify-content:center}
-.lock-verify{width:100%;justify-content:center;margin-top:10px;opacity:.4;cursor:not-allowed}
-.lock-verify:not(:disabled){opacity:1;cursor:pointer}
-.lock-verify:disabled:hover{transform:none}
-
 /* ── KICKER ──────────────────────────────────────── */
 .kicker{
   font-family:var(--font-mono);font-size:.75rem;
@@ -404,13 +373,6 @@ svg{display:block}
   flex-shrink:0;min-width:100px;text-align:right;white-space:nowrap;
 }
 .timecode .cur{color:var(--accent)}
-.dl-btn{
-  display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;
-  color:var(--fg-3);border-radius:50%;
-  transition:color var(--dur-fast),filter var(--dur-fast);
-}
-.dl-btn:hover{color:var(--accent);filter:drop-shadow(0 0 6px rgba(227,31,37,.85))}
-.dl-btn.is-disabled{opacity:.25;pointer-events:none}
 .progress-wrapper{
   margin:8px 20px -6px;
   padding:16px 8px;
@@ -551,7 +513,7 @@ svg{display:block}
 .tlist::-webkit-scrollbar-thumb:hover{background:var(--w-16)}
 .trow{
   display:grid;
-  grid-template-columns:40px 1fr auto auto auto;
+  grid-template-columns:40px 1fr auto auto;
   align-items:center;gap:16px;padding:13px 28px;
   cursor:pointer;border-top:1px solid var(--w-08);
   transition:background var(--dur-fast);
@@ -596,13 +558,6 @@ svg{display:block}
 .td.bpm{color:var(--fg-3);text-align:left;min-width:66px}
 .bpm-n{color:var(--fg-2)}
 .trow.active .bpm-n{color:var(--live)}
-.trow-dl{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:30px;height:30px;flex-shrink:0;color:var(--fg-3);
-  border-radius:50%;transition:color var(--dur-fast),filter var(--dur-fast);
-}
-.trow-dl:hover{color:var(--accent);filter:drop-shadow(0 0 6px rgba(227,31,37,.85))}
-.trow-dl.is-disabled{opacity:.25;pointer-events:none}
 
 /* ── AGENDA ──────────────────────────────────────── */
 .ag-band{display:flex;align-items:center;justify-content:space-between;gap:60px}
@@ -792,7 +747,7 @@ footer{
   .about-vis{aspect-ratio:3/2}
   .svc-grid{grid-template-columns:1fr;gap:20px}
   .svc-card{border:1px solid rgba(255,255,255,.14)}
-  .trow{padding:12px 20px;gap:10px;grid-template-columns:32px 1fr auto auto}
+  .trow{padding:12px 20px;gap:10px;grid-template-columns:32px 1fr auto}
   .tlist{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .tp-t, .ph-title{
     overflow-x:auto!important;
@@ -824,9 +779,6 @@ footer{
   }
   .timecode{
     font-size:.72rem;min-width:auto;flex-shrink:0;letter-spacing:0;
-  }
-  .dl-btn{
-    width:30px;height:30px;flex-shrink:0;
   }
   .progress-wrapper{margin:4px 10px -8px;padding:18px 8px}
   .progress-track{height:12px}
@@ -1016,9 +968,6 @@ footer{
           <div class="ph-sub" id="phSub">Rogério Mess</div>
         </div>
         <div class="timecode"><span class="cur" id="pCur">0:00</span> / <span id="pTot">–:––</span></div>
-        <a href="#" download id="downloadBtn" class="dl-btn is-disabled" aria-label="Baixar MP3" aria-disabled="true" tabindex="-1">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
-        </a>
       </div>
       <div class="progress-wrapper" id="waveArea" role="slider" aria-label="Progresso de reprodução" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="progress-track">
@@ -1033,7 +982,7 @@ footer{
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </a>
     </div>
-    <audio id="aud" preload="none"></audio>
+    <audio id="aud" preload="none" controlsList="nodownload" oncontextmenu="return false"></audio>
   </div>
 </section>
 
@@ -1094,22 +1043,6 @@ footer{
   </div>
 </footer>
 
-<div class="lock-overlay" id="lockOverlay" hidden>
-  <div class="lock-modal" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
-    <button class="lock-close" id="lockClose" aria-label="Fechar">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-    </button>
-    <span class="kicker" style="margin-bottom:14px">Antes de baixar</span>
-    <h3 id="lockTitle" class="lock-h">Segue no Instagram<br>pra liberar o <em>download.</em></h3>
-    <p class="lock-p">Segue o perfil do Rogério Mess — depois é só voltar aqui e clicar em verificar. Libera esse e todos os próximos downloads.</p>
-    <a href="https://www.instagram.com/rogeriomess/" target="_blank" rel="noopener" class="btn btn-accent lock-follow" id="lockFollowBtn">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-      Seguir @rogeriomess
-    </a>
-    <button class="btn btn-ghost lock-verify" id="lockVerifyBtn" disabled>Já segui — verificar e baixar</button>
-  </div>
-</div>
-
 <script>
 window.addEventListener('scroll',()=>{
   document.getElementById('nav').classList.toggle('stuck',scrollY>60);
@@ -1141,7 +1074,6 @@ const spin=document.getElementById('spin');
 const phTitle=document.getElementById('phTitle');
 const phSub=document.getElementById('phSub');
 const pCur=document.getElementById('pCur');
-const dlBtn=document.getElementById('downloadBtn');
 const pTot=document.getElementById('pTot');
 const waveEl=document.getElementById('wave');
 const tlist=document.getElementById('tlist');
@@ -1182,92 +1114,6 @@ waveAreaEl.addEventListener('touchmove', e => { if(isScrubbing) handleSeek(e); }
 waveAreaEl.addEventListener('touchend', () => { isScrubbing = false; });
 waveAreaEl.addEventListener('click', handleSeek);
 
-/* ── SOCIAL LOCKER (Follow to Download) ─────────── */
-const LOCK_KEY='mess_ig_unlocked';
-const lockOverlay=document.getElementById('lockOverlay');
-const lockClose=document.getElementById('lockClose');
-const lockFollowBtn=document.getElementById('lockFollowBtn');
-const lockVerifyBtn=document.getElementById('lockVerifyBtn');
-let pendingDownload=null;
-let lockTimer=null;
-const LOCK_VERIFY_LABEL='Já segui — verificar e baixar';
-const LOCK_WAIT_SECS=10;
-
-function isUnlocked(){
-  try{return localStorage.getItem(LOCK_KEY)==='1';}catch{return false;}
-}
-function unlock(){
-  try{localStorage.setItem(LOCK_KEY,'1');}catch{}
-}
-function stopLockTimer(){
-  if(lockTimer){clearInterval(lockTimer);lockTimer=null;}
-}
-function resetVerifyBtn(){
-  stopLockTimer();
-  lockVerifyBtn.disabled=true;
-  lockVerifyBtn.textContent=LOCK_VERIFY_LABEL;
-}
-// Não dá pra confirmar de verdade que a pessoa seguiu (a API do Instagram
-// não expõe isso pra terceiros) — essa espera é só fricção anti-clique-reflexo,
-// não verificação real.
-function startLockTimer(){
-  if(lockTimer)return; // já em contagem, não reinicia
-  let left=LOCK_WAIT_SECS;
-  lockVerifyBtn.disabled=true;
-  lockVerifyBtn.textContent=`Aguarde ${left}s…`;
-  lockTimer=setInterval(()=>{
-    left--;
-    if(left<=0){
-      stopLockTimer();
-      lockVerifyBtn.disabled=false;
-      lockVerifyBtn.textContent=LOCK_VERIFY_LABEL;
-    }else{
-      lockVerifyBtn.textContent=`Aguarde ${left}s…`;
-    }
-  },1000);
-}
-function openLock(href,download){
-  pendingDownload={href,download};
-  resetVerifyBtn();
-  lockOverlay.hidden=false;
-  requestAnimationFrame(()=>{lockOverlay.classList.add('is-open');lockFollowBtn.focus();});
-  document.body.style.overflow='hidden';
-}
-function closeLock(){
-  lockOverlay.classList.remove('is-open');
-  document.body.style.overflow='';
-  stopLockTimer();
-  setTimeout(()=>{lockOverlay.hidden=true;},300);
-}
-function triggerDownload(href,download){
-  const a=document.createElement('a');
-  a.href=href;a.download=download||'';a.rel='noopener';
-  document.body.appendChild(a);a.click();a.remove();
-}
-// Retorna true se o download pode seguir na hora (já desbloqueado); senão
-// intercepta o clique, mostra o modal e guarda o download pra depois.
-function guardDownload(e,href,download){
-  if(!href)return false;
-  if(isUnlocked())return true;
-  e.preventDefault();
-  openLock(href,download);
-  return false;
-}
-lockFollowBtn.addEventListener('click',startLockTimer);
-lockVerifyBtn.addEventListener('click',()=>{
-  if(lockVerifyBtn.disabled)return;
-  unlock();
-  closeLock();
-  if(pendingDownload){triggerDownload(pendingDownload.href,pendingDownload.download);pendingDownload=null;}
-});
-lockClose.addEventListener('click',closeLock);
-lockOverlay.addEventListener('click',e=>{if(e.target===lockOverlay)closeLock();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!lockOverlay.hidden)closeLock();});
-dlBtn.addEventListener('click',e=>{
-  if(dlBtn.classList.contains('is-disabled')){e.preventDefault();return;}
-  guardDownload(e,dlBtn.href,dlBtn.download);
-});
-
 fetch('https://painel.rogeriomessdj.com.br/api/sets')
   .then(r=>r.json())
   .then(d=>{DATA=d;renderTabs();selectSection(0);})
@@ -1306,21 +1152,12 @@ function selectSection(i, fromClick){
   <div class="tp"><span class="tp-t"><span class="tp-scroll">${esc(t.title)}</span></span><span class="chip-g">${esc(chipFor(t,sec))}</span></div>
   <div class="td bpm">${t.bpm?`<span class="bpm-n">${t.bpm}</span> BPM`:''}</div>
   <div class="td">${t.dur||''}</div>
-  <a class="trow-dl${t.src?'':' is-disabled'}" ${t.src?`href="${esc(t.src)}" download="${esc(t.title)}.mp3" target="_blank" rel="noopener"`:'aria-disabled="true" tabindex="-1"'} aria-label="Baixar ${esc(t.title)}">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
-  </a>
 </div>`).join('');
   tlist.querySelectorAll('.trow').forEach(r=>{
     const j=+r.dataset.i;
     const track=sec.tracks[j];
     r.addEventListener('click',()=>loadTrack(track,true));
     r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();loadTrack(track,true);}});
-    const dl=r.querySelector('.trow-dl');
-    dl.addEventListener('click',e=>{
-      e.stopPropagation();
-      guardDownload(e,track.src,esc(track.title)+'.mp3');
-    });
-    dl.addEventListener('keydown',e=>e.stopPropagation());
   });
   if(sec.tracks && sec.tracks.length > 0 && !playing){
     loadTrack(sec.tracks[0], false);
@@ -1389,19 +1226,6 @@ function loadTrack(t,autoplay){
   phTitle.innerHTML='<span class="tp-scroll">'+esc(t.title)+'</span>';
   phSub.textContent=(t.tags&&t.tags.length?t.tags.slice(0,2).join(' · '):'Set')+(t.src?'':' · Prévia')+' · Rogério Mess';
   pTot.textContent=t.dur||fmt(SIM_SECS);
-  if(t.src){
-    dlBtn.href=t.src;
-    dlBtn.download=t.title+'.mp3';
-    dlBtn.classList.remove('is-disabled');
-    dlBtn.removeAttribute('aria-disabled');
-    dlBtn.removeAttribute('tabindex');
-  }else{
-    dlBtn.removeAttribute('href');
-    dlBtn.download='';
-    dlBtn.classList.add('is-disabled');
-    dlBtn.setAttribute('aria-disabled','true');
-    dlBtn.setAttribute('tabindex','-1');
-  }
   setProgress(0);
   markActiveRow();
   clearInterval(simT);
