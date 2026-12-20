@@ -1114,7 +1114,7 @@ waveAreaEl.addEventListener('touchmove', e => { if(isScrubbing) handleSeek(e); }
 waveAreaEl.addEventListener('touchend', () => { isScrubbing = false; });
 waveAreaEl.addEventListener('click', handleSeek);
 
-fetch('https://painel.rogeriomessdj.com.br/api/sets')
+fetch('/api/sets')
   .then(r=>r.json())
   .then(d=>{DATA=d;renderTabs();selectSection(0);})
   .catch(()=>{tlist.innerHTML='<div style="padding:24px 28px;color:var(--fg-3)">Não foi possível carregar os sets.</div>';});
