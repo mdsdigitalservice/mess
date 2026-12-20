@@ -19,16 +19,47 @@ const SESSION_SECONDS = 8 * 60 * 60;
 const PBKDF2_ITERATIONS = 100000; // máximo aceito pelo runtime do Workers
 const PART_SIZE = 16 * 1024 * 1024; // tamanho fixo de cada parte do upload
 const MAX_FILE_BYTES = 400 * 1024 * 1024;
+const MAX_AUTH_BODY_BYTES = 8 * 1024;
 
 const enc = new TextEncoder();
 
 /* ───────────── utilitários ───────────── */
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+};
+
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+    headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
   });
+
+async function readAuthJson(request) {
+  const tooLarge = () => json({ error: 'Corpo da requisição muito grande.' }, 413);
+  if (Number(request.headers.get('Content-Length')) > MAX_AUTH_BODY_BYTES) return tooLarge();
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(MAX_AUTH_BODY_BYTES);
+  let length = 0;
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      if (length + chunk.value.byteLength > MAX_AUTH_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return tooLarge();
+      }
+      bytes.set(chunk.value, length);
+      length += chunk.value.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const fromHex = (hex) => new Uint8Array((hex.match(/../g) || []).map((h) => parseInt(h, 16)));
@@ -42,13 +73,6 @@ function b64urlDecode(str) {
   const s = str.replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-
-function timingSafeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
 }
 
 function extractTags(title) {
@@ -78,12 +102,25 @@ async function verifyPassword(password, encoded) {
   const [scheme, iter, saltHex, hashHex] = (encoded || '').split('.');
   if (scheme !== 'pbkdf2' || !iter || !saltHex || !hashHex) return false;
   const actual = await pbkdf2(password, fromHex(saltHex), Number(iter));
-  return timingSafeEqual(actual, fromHex(hashHex));
+  const expected = fromHex(hashHex);
+  return actual.length === expected.length && crypto.subtle.timingSafeEqual(actual, expected);
 }
 
+const hmacKey = (secret, usage) => crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+
 async function hmac(secret, data) {
-  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await hmacKey(secret, 'sign');
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
+}
+
+async function verifyHmac(secret, data, signature) {
+  if (!secret) return false;
+  try {
+    const key = await hmacKey(secret, 'verify');
+    return await crypto.subtle.verify('HMAC', key, b64urlDecode(signature), enc.encode(data));
+  } catch {
+    return false;
+  }
 }
 
 async function signToken(env, claims, seconds) {
@@ -94,16 +131,15 @@ async function signToken(env, claims, seconds) {
 // Só devolve os dados se a assinatura é válida, não expirou e a audiência (aud) é a esperada.
 async function verifyToken(env, token, aud) {
   if (!env.SESSION_SECRET || typeof token !== 'string') return null;
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return null;
-  const expected = await hmac(env.SESSION_SECRET, payload);
-  let given;
-  try { given = b64urlDecode(sig); } catch { return null; }
-  if (!timingSafeEqual(expected, given)) return null;
+  const [payload, sig, extra] = token.split('.');
+  if (!payload || !sig || extra !== undefined || !(await verifyHmac(env.SESSION_SECRET, payload, sig))) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
-    if (typeof data.sub !== 'string' || data.aud !== aud || data.exp < Date.now() / 1000) return null;
-    return data;
+    if (typeof data.sub !== 'string' || data.aud !== aud || !Number.isSafeInteger(data.exp) || data.exp <= Date.now() / 1000) return null;
+    // Tokens emitidos antes da migração, sem ver, equivalem à versão 0.
+    // Após o primeiro incremento, a comparação com a versão persistida os invalida.
+    const ver = data.ver === undefined ? 0 : data.ver;
+    return Number.isSafeInteger(ver) && ver >= 0 ? { ...data, ver } : null;
   } catch { return null; }
 }
 
@@ -112,9 +148,22 @@ function readCookie(request, name) {
   return m ? m[1] : null;
 }
 
-const createSession = (env, username) => signToken(env, { sub: username, aud: 'admin' }, SESSION_SECONDS);
-const readSession = (request, env) => verifyToken(env, readCookie(request, SESSION_COOKIE), 'admin');
-const readClient = (request, env) => verifyToken(env, readCookie(request, CLIENT_COOKIE), 'cliente');
+const adminCookieFor = async (env, username, ver) =>
+  sessionCookie(await signToken(env, { sub: username, aud: 'admin', ver }, SESSION_SECONDS), SESSION_SECONDS);
+
+async function readSession(request, env) {
+  const session = await verifyToken(env, readCookie(request, SESSION_COOKIE), 'admin');
+  if (!session) return null;
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_session_version'").first();
+  return session.ver === Number(row?.value ?? 0) ? session : null;
+}
+
+async function readClient(request, env) {
+  const session = await verifyToken(env, readCookie(request, CLIENT_COOKIE), 'cliente');
+  if (!session) return null;
+  const row = await env.DB.prepare('SELECT session_version FROM customers WHERE email = ?').bind(session.sub).first();
+  return row && session.ver === row.session_version ? session : null;
+}
 
 function sessionCookie(value, maxAge, name = SESSION_COOKIE) {
   return `${name}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
@@ -136,9 +185,7 @@ async function validMediaSig(env, name, params) {
   const exp = Number(params.get('e'));
   const sig = params.get('s') || '';
   if (!Number.isFinite(exp) || exp < Date.now() / 1000 || !sig) return false;
-  let given, expected;
-  try { given = b64urlDecode(sig); expected = b64urlDecode(await mediaSig(env, name, exp)); } catch { return false; }
-  return timingSafeEqual(expected, given);
+  return verifyHmac(env.SESSION_SECRET, `media|${name}|${exp}`, sig);
 }
 
 /* ───────────── /api/sets (público) ───────────── */
@@ -216,14 +263,15 @@ async function handleAdminPacks(request, env, slug) {
 /* ───────────── /media/:nome (R2 privado, com Range) ───────────── */
 
 async function serveObject(request, env, key, { attachment = '' } = {}) {
-  const range = request.headers.get('Range');
-  const object = await env.MEDIA.get(key, range ? { range: request.headers } : undefined);
+  const head = request.method === 'HEAD';
+  const range = head ? null : request.headers.get('Range');
+  const object = head ? await env.MEDIA.head(key) : await env.MEDIA.get(key, range ? { range: request.headers } : undefined);
   if (!object) return new Response('Não encontrado', { status: 404 });
 
   const headers = new Headers({
     'Content-Type': 'audio/mpeg',
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'private, max-age=3600',
+    'Cache-Control': attachment ? 'private, no-store' : 'private, max-age=3600',
     ETag: object.httpEtag,
     'Content-Disposition': attachment || 'inline',
     'X-Content-Type-Options': 'nosniff',
@@ -233,10 +281,10 @@ async function serveObject(request, env, key, { attachment = '' } = {}) {
     const { offset = 0, length = object.size - offset } = object.range;
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set('Content-Length', String(length));
-    return new Response(request.method === 'HEAD' ? null : object.body, { status: 206, headers });
+    return new Response(object.body, { status: 206, headers });
   }
   headers.set('Content-Length', String(object.size));
-  return new Response(request.method === 'HEAD' ? null : object.body, { status: 200, headers });
+  return new Response(head ? null : object.body, { status: 200, headers });
 }
 
 async function handleMedia(request, env, name, params) {
@@ -250,9 +298,17 @@ async function handleMedia(request, env, name, params) {
 
 /* ───────────── login ───────────── */
 
-async function currentHash(env) {
-  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_hash'").first();
-  return (row && row.value) || env.ADMIN_PASSWORD_HASH;
+const ADMIN_VERSION_SQL = "COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'admin_session_version'), 0)";
+
+async function adminCredentials(env) {
+  const row = await env.DB.prepare(`SELECT (SELECT value FROM settings WHERE key = 'admin_hash') AS hash, ${ADMIN_VERSION_SQL} AS ver`).first();
+  return { hash: row.hash || env.ADMIN_PASSWORD_HASH, ver: row.ver };
+}
+
+function bumpAdminVersion(env, ver) {
+  return env.DB.prepare(`INSERT INTO settings (key, value)
+    SELECT 'admin_session_version', ? WHERE ${ADMIN_VERSION_SQL} = ?
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(String(ver + 1), ver);
 }
 
 async function hashPassword(password) {
@@ -261,44 +317,72 @@ async function hashPassword(password) {
   return `pbkdf2.${PBKDF2_ITERATIONS}.${toHex(salt)}.${toHex(hash)}`;
 }
 
-async function handlePassword(request, env) {
-  const body = await request.json().catch(() => null);
+async function reserveAttempt(env, ip, limit, account = null) {
+  const now = Math.floor(Date.now() / 1000);
+  const since = now - 15 * 60;
+  const result = await env.DB.prepare(`WITH buckets(bucket) AS (SELECT ? UNION ALL SELECT ? WHERE ? IS NOT NULL)
+    INSERT INTO login_attempts (ip, ts)
+    SELECT bucket, ? FROM buckets
+    WHERE NOT EXISTS (
+      SELECT 1 FROM buckets AS b
+      WHERE (SELECT COUNT(*) FROM login_attempts WHERE ip = b.bucket AND ts > ?) >= ?
+    )`).bind(ip, account, account, now, since, limit).run();
+  return result.meta.changes === (account ? 2 : 1);
+}
+
+const requestIP = (request) => request.headers.get('CF-Connecting-IP') || 'local';
+const attemptsError = () => json({ error: 'Muitas tentativas. Aguarde alguns minutos.' }, 429);
+
+function clearAttempts(env, bucket) {
+  const since = Math.floor(Date.now() / 1000) - 15 * 60;
+  return env.DB.prepare('DELETE FROM login_attempts WHERE ip = ? OR ts <= ?').bind(bucket, since).run();
+}
+
+async function handlePassword(request, env, session) {
+  const body = await readAuthJson(request);
+  if (body instanceof Response) return body;
   const current = body && typeof body.current === 'string' ? body.current : '';
   const next = body && typeof body.next === 'string' ? body.next : '';
   if (next.length < 12 || next.length > 200) return json({ error: 'A nova senha precisa ter pelo menos 12 caracteres.' }, 400);
-  if (!(await verifyPassword(current, await currentHash(env)))) return json({ error: 'Senha atual incorreta.' }, 403);
-  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('admin_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-    .bind(await hashPassword(next))
-    .run();
-  return json({ ok: true });
+  if (!current || current.length > 200) return json({ error: 'Informe a senha atual.' }, 400);
+  const account = `p:account:${session.sub.toLowerCase()}`;
+  if (!(await reserveAttempt(env, `p:ip:${requestIP(request)}`, 5, account))) return attemptsError();
+  const { hash, ver } = await adminCredentials(env);
+  if (session.ver !== ver) return json({ error: 'Não autenticado' }, 401);
+  if (!(await verifyPassword(current, hash))) return json({ error: 'Senha atual incorreta.' }, 403);
+  const [changed, version] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO settings (key, value) SELECT 'admin_hash', ? WHERE ${ADMIN_VERSION_SQL} = ?
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(await hashPassword(next), ver),
+    bumpAdminVersion(env, ver),
+  ]);
+  if (changed.meta.changes !== 1 || version.meta.changes !== 1) return json({ error: 'Não autenticado' }, 401);
+  await clearAttempts(env, account);
+  return json({ ok: true }, 200, { 'Set-Cookie': await adminCookieFor(env, session.sub, ver + 1) });
 }
 
 async function handleLogin(request, env) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const since = Math.floor(Date.now() / 1000) - 15 * 60;
-  const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND ts > ?').bind(ip, since).all();
-  if (results[0].n >= 5) return json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' }, 429);
-
-  const body = await request.json().catch(() => null);
+  const body = await readAuthJson(request);
+  if (body instanceof Response) return body;
   const username = body && typeof body.username === 'string' ? body.username : '';
   const password = body && typeof body.password === 'string' ? body.password : '';
   if (!username || !password || username.length > 100 || password.length > 200) {
     return json({ error: 'Usuário e senha são obrigatórios.' }, 400);
   }
-  const storedHash = await currentHash(env);
-  if (!env.ADMIN_USERNAME || !storedHash || !env.SESSION_SECRET) {
+  const ip = requestIP(request);
+  if (!(await reserveAttempt(env, ip, 5))) return attemptsError();
+  const { hash, ver } = await adminCredentials(env);
+  if (!env.ADMIN_USERNAME || !hash || !env.SESSION_SECRET) {
     return json({ error: 'Painel ainda não configurado no servidor.' }, 500);
   }
 
   // Calcula os dois lados sempre, para o tempo de resposta não revelar se o usuário existe.
-  const validPass = await verifyPassword(password, storedHash);
+  const validPass = await verifyPassword(password, hash);
   const validUser = username === env.ADMIN_USERNAME;
   if (!validUser || !validPass) {
-    await env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
     return json({ error: 'Usuário ou senha inválidos.' }, 401);
   }
-  await env.DB.prepare('DELETE FROM login_attempts WHERE ip = ? OR ts < ?').bind(ip, since).run();
-  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(await createSession(env, username), SESSION_SECONDS) });
+  await clearAttempts(env, ip);
+  return json({ ok: true }, 200, { 'Set-Cookie': await adminCookieFor(env, username, ver) });
 }
 
 /* ───────────── faixas (autenticado) ───────────── */
@@ -369,7 +453,7 @@ async function handleBulk(request, env) {
 async function handleExport(env) {
   const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, position, active, created_at FROM tracks ORDER BY category, position').all();
   return new Response(JSON.stringify({ exportedAt: new Date().toISOString(), tracks: results }, null, 2), {
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="sets-backup.json"', 'Cache-Control': 'no-store' },
+    headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="sets-backup.json"', 'Cache-Control': 'no-store' },
   });
 }
 
@@ -524,14 +608,6 @@ async function sha256Hex(text) {
   return toHex(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
 
-async function tooManyAttempts(env, request, tag) {
-  const ip = `${tag}:${request.headers.get('CF-Connecting-IP') || 'local'}`;
-  const since = Math.floor(Date.now() / 1000) - 15 * 60;
-  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND ts > ?').bind(ip, since).first();
-  return { blocked: row.n >= 8, ip, since };
-}
-const noteAttempt = (env, ip) => env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
-
 // Acessos válidos agora. Vencimento e revogação valem em cada requisição.
 async function activeAccess(env, email) {
   const now = Math.floor(Date.now() / 1000);
@@ -563,40 +639,50 @@ async function downloadsToday(env, email) {
   return results.map((r) => r.track_id);
 }
 
-async function clientCookieFor(env, email) {
-  return sessionCookie(await signToken(env, { sub: email, aud: 'cliente' }, CLIENT_SESSION_SECONDS), CLIENT_SESSION_SECONDS, CLIENT_COOKIE);
+async function clientCookieFor(env, email, ver) {
+  return sessionCookie(await signToken(env, { sub: email, aud: 'cliente', ver }, CLIENT_SESSION_SECONDS), CLIENT_SESSION_SECONDS, CLIENT_COOKIE);
 }
 
 async function handleClientLogin(request, env) {
-  const gate = await tooManyAttempts(env, request, 'c');
-  if (gate.blocked) return json({ error: 'Muitas tentativas. Aguarde alguns minutos.' }, 429);
-  const body = await request.json().catch(() => null);
+  const body = await readAuthJson(request);
+  if (body instanceof Response) return body;
   const email = normEmail(body && body.email);
   const password = body && typeof body.password === 'string' ? body.password : '';
   if (!email || !password || password.length > 200) return json({ error: 'Informe e-mail e senha.' }, 400);
-  const c = await env.DB.prepare('SELECT pass_hash FROM customers WHERE email = ?').bind(email).first();
+  const account = `c:account:${email}`;
+  if (!(await reserveAttempt(env, `c:${requestIP(request)}`, 8, account))) return attemptsError();
+  const c = await env.DB.prepare('SELECT pass_hash, session_version FROM customers WHERE email = ?').bind(email).first();
   // Sempre calcula o hash, para o tempo de resposta não revelar se o e-mail existe.
-  const ok = await verifyPassword(password, c && c.pass_hash ? c.pass_hash : 'pbkdf2.100000.00.00');
-  if (!c || !c.pass_hash || !ok) { await noteAttempt(env, gate.ip); return json({ error: 'E-mail ou senha inválidos.' }, 401); }
-  await env.DB.prepare('DELETE FROM login_attempts WHERE ip = ? OR ts < ?').bind(gate.ip, gate.since).run();
-  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, email) });
+  const ok = await verifyPassword(password, c?.pass_hash || `pbkdf2.${PBKDF2_ITERATIONS}.${'00'.repeat(16)}.${'00'.repeat(32)}`);
+  if (!c?.pass_hash || !ok) return json({ error: 'E-mail ou senha inválidos.' }, 401);
+  await clearAttempts(env, account);
+  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, email, c.session_version) });
 }
 
 async function handleClientActivate(request, env) {
-  const gate = await tooManyAttempts(env, request, 'a');
-  if (gate.blocked) return json({ error: 'Muitas tentativas. Aguarde alguns minutos.' }, 429);
-  const body = await request.json().catch(() => null);
+  const body = await readAuthJson(request);
+  if (body instanceof Response) return body;
   const token = body && typeof body.token === 'string' ? body.token : '';
   const password = body && typeof body.password === 'string' ? body.password : '';
   if (password.length < 8 || password.length > 200) return json({ error: 'A senha precisa ter pelo menos 8 caracteres.' }, 400);
-  const hash = await sha256Hex(token);
-  const row = await env.DB.prepare('SELECT email FROM customer_tokens WHERE hash = ? AND used = 0 AND expires_at > ?').bind(hash, Math.floor(Date.now() / 1000)).first();
-  if (!row) { await noteAttempt(env, gate.ip); return json({ error: 'Link inválido ou vencido. Peça um novo link.' }, 400); }
-  await env.DB.batch([
-    env.DB.prepare('UPDATE customers SET pass_hash = ? WHERE email = ?').bind(await hashPassword(password), row.email),
-    env.DB.prepare('UPDATE customer_tokens SET used = 1 WHERE hash = ?').bind(hash),
+  const invalidLink = () => json({ error: 'Link inválido ou vencido. Peça um novo link.' }, 400);
+  if (token.length !== 64 || !/^[a-f0-9]+$/i.test(token)) return invalidLink();
+  if (!(await reserveAttempt(env, `a:${requestIP(request)}`, 8))) return attemptsError();
+  const hash = await sha256Hex(token.toLowerCase());
+  const activeToken = 'SELECT email FROM customer_tokens WHERE hash = ? AND used = 0 AND expires_at > ?';
+  const row = await env.DB.prepare(activeToken).bind(hash, Math.floor(Date.now() / 1000)).first();
+  if (!row) return invalidLink();
+  const passHash = await hashPassword(password);
+  const now = Math.floor(Date.now() / 1000);
+  const [changed, consumed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE customers SET pass_hash = ?, session_version = session_version + 1
+      WHERE email = (${activeToken}) RETURNING email, session_version`).bind(passHash, hash, now),
+    env.DB.prepare(`UPDATE customer_tokens SET used = 1
+      WHERE hash = ? AND used = 0 AND expires_at > ? AND email IN (SELECT email FROM customers)`).bind(hash, now),
   ]);
-  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, row.email) });
+  if (changed.meta.changes !== 1 || consumed.meta.changes !== 1) return invalidLink();
+  const { email, session_version } = changed.results[0];
+  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, email, session_version) });
 }
 
 async function handleClientMe(request, env, session) {
@@ -634,26 +720,54 @@ async function handleClientDownload(request, env, session, id) {
   if (!t) return json({ error: 'Faixa não encontrada.' }, 404);
   if (!canGet(accessRules(rows), t)) return json({ error: 'Este set não está incluído no seu acesso. Ele faz parte do Acesso VIP.' }, 403);
 
-  // Conta 1 download por set a cada 24h (retomar ou baixar de novo o mesmo set não gasta o limite).
-  const range = request.headers.get('Range') || '';
-  const today = await downloadsToday(env, session.sub);
-  if (!today.includes(t.id)) {
-    if (range && !/^bytes=0-/.test(range)) return json({ error: 'Inicie o download novamente.' }, 403);
-    const limit = dailyLimit(rows);
-    if (today.length >= limit) return json({ error: `Você atingiu o limite de ${limit} downloads em 24 horas. Volte amanhã para baixar mais.` }, 429);
-    await env.DB.prepare('INSERT INTO download_log (email, track_id, ts) VALUES (?, ?, ?)').bind(session.sub, t.id, Math.floor(Date.now() / 1000)).run();
-  }
   const name = fileNameFor(t.title);
   const disp = `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-  return serveObject(request, env, t.file, { attachment: disp });
+  const limit = dailyLimit(rows);
+  const limitError = () => json({ error: `Você atingiu o limite de ${limit} downloads em 24 horas. Volte amanhã para baixar mais.` }, 429);
+
+  // Minha área consulta a disponibilidade com HEAD, sem reservar cota.
+  if (request.method === 'HEAD') {
+    const today = await downloadsToday(env, session.sub);
+    if (!today.includes(t.id) && today.length >= limit) return limitError();
+    return serveObject(request, env, t.file, { attachment: disp });
+  }
+
+  const range = request.headers.get('Range') || '';
+  const canStart = !range || /^bytes=0-/.test(range);
+  const now = Math.floor(Date.now() / 1000);
+  // Cada requisição reserva uma linha própria para que uma falha paralela no R2
+  // não desfaça um download bem-sucedido. Repetir a faixa mantém o carimbo original.
+  const reservation = await env.DB.prepare(`WITH recent AS (
+      SELECT track_id, ts FROM download_log WHERE email = ? AND ts > ?
+    ), prior AS (SELECT MAX(ts) AS ts FROM recent WHERE track_id = ?)
+    INSERT INTO download_log (email, track_id, ts)
+    SELECT ?, ?, COALESCE(ts, ?) FROM prior
+    WHERE ts IS NOT NULL OR (? AND (SELECT COUNT(DISTINCT track_id) FROM recent) < ?)`)
+    .bind(session.sub, now - 86400, t.id, session.sub, t.id, now, Number(canStart), limit).run();
+  if (reservation.meta.changes !== 1) {
+    return canStart ? limitError() : json({ error: 'Inicie o download novamente.' }, 403);
+  }
+
+  let response;
+  try {
+    response = await serveObject(request, env, t.file, { attachment: disp });
+  } finally {
+    if (!response?.ok) {
+      await env.DB.prepare('DELETE FROM download_log WHERE rowid = ?').bind(reservation.meta.last_row_id).run();
+    }
+  }
+  return response;
 }
 
 /* ───────────── clientes e acessos (painel) ───────────── */
 
 async function newActivationLink(env, origin, email) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.prepare('INSERT INTO customer_tokens (hash, email, expires_at) VALUES (?, ?, ?)')
-    .bind(await sha256Hex(token), email, Math.floor(Date.now() / 1000) + 7 * 86400).run();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE customer_tokens SET used = 1 WHERE email = ? AND used = 0').bind(email),
+    env.DB.prepare('INSERT INTO customer_tokens (hash, email, expires_at) VALUES (?, ?, ?)')
+      .bind(await sha256Hex(token), email, Math.floor(Date.now() / 1000) + 7 * 86400),
+  ]);
   return `${origin}/minha-area/#ativar=${token}`;
 }
 
@@ -670,12 +784,15 @@ async function handleAdminCustomers(request, env, url) {
     const name = String((b && b.name) || '').trim().slice(0, 120);
     const whatsapp = String((b && b.whatsapp) || '').replace(/\D/g, '').slice(0, 15);
     const slugs = Array.isArray(b && b.slugs) ? [...new Set(b.slugs.filter((x) => ACCESS_SLUGS.includes(x)))] : [];
-    const days = b && b.vip_days ? Math.round(Number(b.vip_days)) : 0;
+    const days = b?.vip_days;
+    if (slugs.includes('vip') && (!Number.isInteger(days) || days < 0 || days > 3650)) {
+      return json({ error: 'Duração do VIP inválida.' }, 400);
+    }
     const now = Math.floor(Date.now() / 1000);
     await env.DB.prepare('INSERT INTO customers (email, name, whatsapp, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name = CASE WHEN excluded.name != \'\' THEN excluded.name ELSE customers.name END, whatsapp = CASE WHEN excluded.whatsapp != \'\' THEN excluded.whatsapp ELSE customers.whatsapp END')
       .bind(email, name, whatsapp, now).run();
     for (const slug of slugs) {
-      const exp = slug === 'vip' && days > 0 && days <= 3650 ? now + days * 86400 : null;
+      const exp = slug === 'vip' && days > 0 ? now + days * 86400 : null;
       // Reconcede: um acesso ativo do mesmo tipo é renovado em vez de duplicado.
       const cur = await env.DB.prepare('SELECT id FROM access WHERE email = ? AND slug = ? AND revoked = 0').bind(email, slug).first();
       if (cur) await env.DB.prepare('UPDATE access SET expires_at = ? WHERE id = ?').bind(exp, cur.id).run();
@@ -724,6 +841,7 @@ async function handleHome(request, env) {
   const out = new HTMLRewriter().on('#sets-resumo', { element(el) { if (summary) el.setInnerContent(summary, { html: true }); } }).transform(res);
   const headers = new Headers(out.headers);
   headers.delete('ETag');
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
   headers.set('Cache-Control', 'public, max-age=60');
   return new Response(out.body, { status: out.status, headers });
 }
@@ -758,7 +876,11 @@ export default {
 
     if (path === '/api/cliente/login' && method === 'POST') return handleClientLogin(request, env);
     if (path === '/api/cliente/ativar' && method === 'POST') return handleClientActivate(request, env);
-    if (path === '/api/cliente/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0, CLIENT_COOKIE) });
+    if (path === '/api/cliente/logout' && method === 'POST') {
+      const client = await readClient(request, env);
+      if (client) await env.DB.prepare('UPDATE customers SET session_version = session_version + 1 WHERE email = ? AND session_version = ?').bind(client.sub, client.ver).run();
+      return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0, CLIENT_COOKIE) });
+    }
     if (path === '/api/cliente/me' || path.startsWith('/api/cliente/download/')) {
       const client = await readClient(request, env);
       if (!client) return json({ error: 'Não autenticado' }, 401);
@@ -769,13 +891,17 @@ export default {
     }
 
     if (path === '/api/login' && method === 'POST') return handleLogin(request, env);
-    if (path === '/api/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+    if (path === '/api/logout' && method === 'POST') {
+      const admin = await readSession(request, env);
+      if (admin) await bumpAdminVersion(env, admin.ver).run();
+      return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+    }
 
     const session = await readSession(request, env);
     if (!session) return json({ error: 'Não autenticado' }, 401);
 
     if (path === '/api/me' && method === 'GET') return json({ user: session.sub });
-    if (path === '/api/password' && method === 'POST') return handlePassword(request, env);
+    if (path === '/api/password' && method === 'POST') return handlePassword(request, env, session);
     if (path === '/api/tracks/reorder' && method === 'POST') return handleReorder(request, env);
     if (path === '/api/tracks/bulk' && method === 'POST') return handleBulk(request, env);
     if (path === '/api/media-status' && method === 'GET') return handleMediaStatus(env);

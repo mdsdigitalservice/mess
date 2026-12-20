@@ -143,8 +143,8 @@ $('list').addEventListener('click',async e=>{
   const a=e.target.closest('.dl');if(!a)return;
   e.preventDefault();$('dlMsg').textContent='';
   try{
-    const g=await fetch(a.href,{headers:{Range:'bytes=0-0'},credentials:'same-origin'});
-    if(!g.ok){let d=null;try{d=await g.json()}catch{}$('dlMsg').textContent=(d&&d.error)||'Não foi possível baixar agora.';scrollTo({top:0,behavior:'smooth'});return}
+    const g=await fetch(a.href,{method:'HEAD',credentials:'same-origin',cache:'no-store'});
+    if(!g.ok){$('dlMsg').textContent=g.status===429?'Você atingiu o limite de downloads em 24 horas.':'Não foi possível baixar agora.';scrollTo({top:0,behavior:'smooth'});return}
   }catch{}
   location.href=a.href;
   setTimeout(()=>api('/api/cliente/me').then(x=>{data=x;render()}).catch(()=>{}),1500);
