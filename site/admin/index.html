@@ -143,6 +143,9 @@ button.pill:active{background:var(--bg3)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .chk{display:flex;align-items:center;gap:12px;min-height:44px;font-size:.95rem}.chk input{width:22px;height:22px;accent-color:var(--accent)}
 .chip .x{cursor:pointer}
+.pw{position:relative}.pw .in,.pw input{padding-right:52px}
+.pw .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:48px;height:48px;border:0;background:none;color:inherit;opacity:.65;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pw .eye:active{opacity:1}.pw .eye svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -614,6 +617,18 @@ $('upForm').addEventListener('submit',async e=>{
 });
 
 fetch('/api/me',{credentials:'same-origin'}).then(r=>{if(r.ok){showApp(true);go('list');load()}else showApp(false)}).catch(()=>showApp(false));
+
+/* olho para mostrar/ocultar senha */
+(function(){
+  const OPEN='<svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const SHUT='<svg viewBox="0 0 24 24"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M14.1 14.1a3 3 0 11-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
+  document.querySelectorAll('input[type=password]').forEach(inp=>{
+    const w=document.createElement('div');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+    const b=document.createElement('button');b.type='button';b.className='eye';b.innerHTML=OPEN;b.setAttribute('aria-label','Mostrar senha');
+    b.addEventListener('click',()=>{const show=inp.type==='password';inp.type=show?'text':'password';b.innerHTML=show?SHUT:OPEN;b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha');inp.focus()});
+    w.appendChild(b);
+  });
+})();
 </script>
 </body>
 </html>
