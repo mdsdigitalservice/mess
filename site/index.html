@@ -365,7 +365,7 @@ svg{display:block}
 .pk-card.on{border-color:rgba(227,31,37,.7);background:linear-gradient(160deg,#1b0d0f,var(--bg-2))}
 .pk-tag{font-family:var(--font-mono);font-size:.68rem;letter-spacing:.1em;color:var(--accent)}
 .pk-name{font-family:var(--font-display);font-size:1.02rem;line-height:1.25;color:var(--fg)}
-.pk-meta{font-family:var(--font-mono);font-size:.76rem;color:var(--fg-2);min-height:1.2em}
+.pk-meta{font-family:var(--font-mono);font-size:.76rem;line-height:1.45;color:var(--fg-2);min-height:1.2em}
 .pk-go{margin-top:auto;padding-top:10px;display:inline-flex;align-items:center;gap:7px;font-size:.8rem;font-weight:600;color:var(--accent);transition:gap var(--dur-fast) var(--ease-out)}
 .pk-vip{border-color:rgba(236,247,74,.4);background:linear-gradient(160deg,#16180a,var(--bg-2))}
 .pk-vip .pk-tag,.pk-vip .pk-go{color:var(--live)}
@@ -1407,7 +1407,7 @@ fetch('/api/packs').then(r=>r.json()).then(d=>{
     const c=document.querySelector('.pk-card[data-pk="'+p.slug+'"]');if(!c)return;
     const price=p.price_cents>0?(p.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+(p.period==='month'?' /mês':p.period==='year'?' /ano':''):'';
     const n=p.count.toLocaleString('pt-BR')+(p.count===1?' set':' sets');
-    c.querySelector('[data-meta]').textContent=[n,price].filter(Boolean).join(' · ');
+    c.querySelector('[data-meta]').textContent=p.kind==='vip'?n+' no total e atualizando com muito mais':[n,price].filter(Boolean).join(' · ');
   });
 }).catch(()=>{});
 </script>

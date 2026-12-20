@@ -96,7 +96,7 @@ function render(){
       <span class="badge">${vip?'ACESSO TOTAL':esc((LABEL[p.category]||'').toUpperCase())}</span>
       <h2>${esc(p.name)}</h2>
       <p class="desc">${esc(p.description)}</p>
-      <p class="meta">${p.count.toLocaleString('pt-BR')} ${p.count===1?'set':'sets'} ${vip?'no total':'no pack'}</p>
+      <p class="meta">${p.count.toLocaleString('pt-BR')} ${p.count===1?'set':'sets'} ${vip?'no total e atualizando com muito mais':'no pack'}</p>
       ${p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
       <div class="price">${has?brl(p.price_cents)+per:'<small>Preço em breve</small>'}</div>
       <div class="row">${p.preview?`<button class="play" data-src="${esc(p.preview.src)}" aria-label="Ouvir prévia de ${esc(p.preview.title)}">${PLAY}</button>`:''}${buy}</div>
