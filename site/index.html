@@ -2,26 +2,37 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DJ Rogério Mess — Performance Sonora Premium</title>
-<meta name="description" content="DJ Rogério Mess — sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão. Mato Grosso, Brasil.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJ Rogério Mess | DJ para Casamentos e Eventos em Mato Grosso</title>
+<meta name="description" content="DJ Rogério Mess: sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão em Mato Grosso. Ouça os sets e peça seu orçamento.">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
 <meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://rogeriomessdj.com.br/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:site_name" content="DJ Rogério Mess">
-<meta property="og:title" content="DJ Rogério Mess — Performance Sonora Premium">
-<meta property="og:description" content="DJ Rogério Mess — sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão. Mato Grosso, Brasil.">
-<meta property="og:image" content="rogerio-mess-dj/assets/hero-desktop.webp">
+<meta property="og:url" content="https://rogeriomessdj.com.br/">
+<meta property="og:title" content="DJ Rogério Mess | DJ para Casamentos e Eventos em Mato Grosso">
+<meta property="og:description" content="DJ Rogério Mess: sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão em Mato Grosso. Ouça os sets e peça seu orçamento.">
+<meta property="og:image" content="https://rogeriomessdj.com.br/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="DJ Rogério Mess">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="DJ Rogério Mess — Performance Sonora Premium">
-<meta name="twitter:description" content="DJ Rogério Mess — sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão. Mato Grosso, Brasil.">
-<meta name="twitter:image" content="rogerio-mess-dj/assets/hero-desktop.webp">
+<meta name="twitter:title" content="DJ Rogério Mess | DJ para Casamentos e Eventos em Mato Grosso">
+<meta name="twitter:description" content="DJ Rogério Mess: sets e mixagens para casamentos, eventos corporativos e clubs de alto padrão em Mato Grosso. Ouça os sets e peça seu orçamento.">
+<meta name="twitter:image" content="https://rogeriomessdj.com.br/og.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"EntertainmentBusiness","name":"DJ Rogério Mess","alternateName":"Rogério Mess","url":"https://rogeriomessdj.com.br/","image":"https://rogeriomessdj.com.br/og.jpg","logo":"https://rogeriomessdj.com.br/favicon.png","description":"DJ para casamentos, eventos corporativos e clubs de alto padrão em Mato Grosso.","telephone":"+5565996226120","areaServed":{"@type":"State","name":"Mato Grosso","containedInPlace":{"@type":"Country","name":"Brasil"}},"knowsAbout":["DJ para casamento","DJ para eventos corporativos","House","Flashback","Sertanejo"],"sameAs":["https://www.instagram.com/rogeriomess/"]}</script>
+<meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+/* ── BASE MOBILE ───────────────────────────────── */
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,a,[role="button"],.trow,.cat-card-item{touch-action:manipulation}
+button,[role="button"]{-webkit-user-select:none;user-select:none}
 /* ── TOKENS (exact from styleboard) ─────────────── */
 :root{
   --bg-0:#000;--bg-1:#0A0A0B;--bg-2:#121214;--bg-3:#1A1A1D;
@@ -80,7 +91,7 @@ svg{display:block}
 #nav{
   position:fixed;top:0;left:0;right:0;z-index:900;
   height:64px;display:flex;align-items:center;
-  padding:0 32px;
+  padding:0 max(32px,env(safe-area-inset-right)) 0 max(32px,env(safe-area-inset-left));
   background:#000000;
   border-bottom:1px solid var(--w-08);
   transition:background var(--dur-med),border-color var(--dur-med);
@@ -109,10 +120,10 @@ svg{display:block}
   height:2px;background:var(--accent);
   transition:right var(--dur-med) var(--ease-out);
 }
-.nav-links a:hover,
-.nav-links a.active{color:var(--fg)}
-.nav-links a:hover::after,
-.nav-links a.active::after{right:0}
+
+.nav-links a.active{color:var(--fg)}@media (hover:hover) and (pointer:fine){.nav-links a:hover{color:var(--fg)}}
+
+.nav-links a.active::after{right:0}@media (hover:hover) and (pointer:fine){.nav-links a:hover::after{right:0}}
 .nav-book{
   flex-shrink:0;
   display:inline-flex;align-items:center;gap:8px;
@@ -125,12 +136,12 @@ svg{display:block}
   border-radius:var(--r-pill);padding:9px 20px;
   transition:box-shadow var(--dur-med),transform var(--dur-fast) var(--ease-out),background var(--dur-med),border-color var(--dur-med);
 }
-.nav-book:hover{
+@media (hover:hover) and (pointer:fine){.nav-book:hover{
   background:rgba(227,31,37,.25);
   border-color:rgba(227,31,37,.75);
   box-shadow:0 8px 32px 0 rgba(227,31,37,.5);
   transform:translateY(-1px);
-}
+}}
 
 /* ── MOBILE PILL RAIL ────────────────────────────── */
 .mobrail{display:none}
@@ -151,7 +162,7 @@ svg{display:block}
   border:none;cursor:pointer;
   transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-med),background var(--dur-med);
 }
-.btn:hover{transform:translateY(-1px)}
+@media (hover:hover) and (pointer:fine){.btn:hover{transform:translateY(-1px)}}
 .btn-accent{
   background:rgba(227,31,37,.15);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
@@ -159,19 +170,19 @@ svg{display:block}
   color:#fff;
   box-shadow:0 4px 24px -2px rgba(227,31,37,.3);
 }
-.btn-accent:hover{
+@media (hover:hover) and (pointer:fine){.btn-accent:hover{
   background:rgba(227,31,37,.25);
   border-color:rgba(227,31,37,.75);
   box-shadow:0 8px 32px 0 rgba(227,31,37,.5);
-}
+}}
 .btn-white{background:#fff;color:#000}
-.btn-white:hover{box-shadow:var(--glow-white)}
+@media (hover:hover) and (pointer:fine){.btn-white:hover{box-shadow:var(--glow-white)}}
 .btn-ghost{
   background:rgba(255,255,255,.06);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   color:var(--fg);border:1px solid rgba(255,255,255,.2);
 }
-.btn-ghost:hover{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.12)}
+@media (hover:hover) and (pointer:fine){.btn-ghost:hover{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.12)}}
 
 /* ── KICKER ──────────────────────────────────────── */
 .kicker{
@@ -260,7 +271,7 @@ svg{display:block}
   padding:20px 0;overflow:hidden;white-space:nowrap;background:var(--bg-1);
 }
 .marquee .track{display:inline-flex;gap:56px;animation:scroll 26s linear infinite}
-.marquee:hover .track{animation-play-state:paused}
+@media (hover:hover) and (pointer:fine){.marquee:hover .track{animation-play-state:paused}}
 .marquee span{
   font-family:var(--font-display);font-size:clamp(1.2rem,3vw,1.5rem);font-weight:700;letter-spacing:-.01em;color:var(--fg-2);
   display:inline-flex;align-items:center;gap:56px;
@@ -313,13 +324,13 @@ svg{display:block}
   box-shadow:0 0 10px rgba(227,31,37,.85);
   transition:width var(--dur-med) var(--ease-out),box-shadow var(--dur-med);
 }
-.svc-card:hover{
+@media (hover:hover) and (pointer:fine){.svc-card:hover{
   background:rgba(255,255,255,.05);
   border-color:rgba(227,31,37,.45);
   box-shadow:0 12px 40px 0 rgba(227,31,37,.22);
   transform:translateY(-4px);
-}
-.svc-card:hover::before{width:65%;box-shadow:0 0 16px rgba(227,31,37,1)}
+}}
+@media (hover:hover) and (pointer:fine){.svc-card:hover::before{width:65%;box-shadow:0 0 16px rgba(227,31,37,1)}}
 .svc-icon{width:36px;height:36px;color:rgba(255,255,255,.2);margin-bottom:24px}
 .svc-tag{font-family:var(--font-mono);font-size:.7rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-3);margin-bottom:10px}
 .svc-h{
@@ -332,7 +343,7 @@ svg{display:block}
   font-size:.8rem;font-weight:600;letter-spacing:.04em;color:var(--accent);
   transition:gap var(--dur-fast) var(--ease-out);
 }
-.svc-cta:hover{gap:12px}
+@media (hover:hover) and (pointer:fine){.svc-cta:hover{gap:12px}}
 
 /* ── PLAYER ──────────────────────────────────────── */
 .player-wrap{
@@ -349,7 +360,7 @@ svg{display:block}
   display:grid;place-items:center;flex-shrink:0;
   transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-med);
 }
-.pbtn:hover{transform:scale(1.06)}
+@media (hover:hover) and (pointer:fine){.pbtn:hover{transform:scale(1.06)}}
 .pbtn.playing{box-shadow:var(--glow-accent);animation:pbglow 2.4s ease-in-out infinite}
 @keyframes pbglow{
   0%,100%{box-shadow:0 0 0 1px rgba(227,31,37,.4),0 0 20px 2px rgba(227,31,37,.5),0 10px 40px -4px rgba(227,31,37,.55)}
@@ -391,11 +402,14 @@ svg{display:block}
   position:relative;
   transition:height .15s ease, background .15s ease;
 }
-.progress-wrapper:hover .progress-track,
+
 .progress-wrapper:active .progress-track{
   height:13px;
   background:rgba(255,255,255,.22);
-}
+}@media (hover:hover) and (pointer:fine){.progress-wrapper:hover .progress-track{
+  height:13px;
+  background:rgba(255,255,255,.22);
+}}
 .progress-fill{
   height:100%;width:0%;border-radius:var(--r-pill);
   background:var(--accent);
@@ -423,11 +437,11 @@ svg{display:block}
   background:var(--accent);
   opacity:0;transition:all var(--dur-med) var(--ease-out);
 }
-.cat-card-item:hover{
+@media (hover:hover) and (pointer:fine){.cat-card-item:hover{
   background:rgba(255,255,255,.08);
   border-color:rgba(255,255,255,.28);
   transform:translateY(-3px);
-}
+}}
 .cat-card-item.active{
   background:rgba(227,30,36,.14);
   border-color:rgba(227,30,36,.7);
@@ -510,7 +524,7 @@ svg{display:block}
 .tlist{margin-top:16px;max-height:440px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--w-16) transparent}
 .tlist::-webkit-scrollbar{width:8px}
 .tlist::-webkit-scrollbar-thumb{background:var(--w-08);border-radius:8px}
-.tlist::-webkit-scrollbar-thumb:hover{background:var(--w-16)}
+@media (hover:hover) and (pointer:fine){.tlist::-webkit-scrollbar-thumb:hover{background:var(--w-16)}}
 .trow{
   display:grid;
   grid-template-columns:40px 1fr auto auto;
@@ -518,7 +532,7 @@ svg{display:block}
   cursor:pointer;border-top:1px solid var(--w-08);
   transition:background var(--dur-fast);
 }
-.trow:hover{background:var(--w-04)}
+@media (hover:hover) and (pointer:fine){.trow:hover{background:var(--w-04)}}
 .trow.active{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
 .trow .idx{font-family:var(--font-mono);font-size:.8rem;color:var(--fg-3);text-align:center;font-variant-numeric:tabular-nums}
 .trow.active .idx{color:var(--accent)}
@@ -603,7 +617,7 @@ footer{
   height:18px;width:auto;display:block;opacity:0.9;
   transition:opacity var(--dur-fast),transform var(--dur-fast);
 }
-.ft-brand:hover img{opacity:1;transform:scale(1.02)}
+@media (hover:hover) and (pointer:fine){.ft-brand:hover img{opacity:1;transform:scale(1.02)}}
 .ft-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .ft-links a{
   display:inline-flex;align-items:center;justify-content:center;
@@ -614,13 +628,13 @@ footer{
   color:var(--fg-2);
   transition:all var(--dur-fast) var(--ease-out);
 }
-.ft-links a:hover{
+@media (hover:hover) and (pointer:fine){.ft-links a:hover{
   background:var(--accent);
   border-color:var(--accent);
   color:#fff;
   transform:translateY(-2px);
   box-shadow:0 6px 20px rgba(227,30,36,.4);
-}
+}}
 .ft-divider{
   height:1px;background:var(--w-08);
   margin:24px 0 20px;
@@ -637,10 +651,10 @@ footer{
   color:var(--fg-2);font-weight:600;
   transition:color var(--dur-fast),text-shadow var(--dur-fast);
 }
-.mds-link:hover{
+@media (hover:hover) and (pointer:fine){.mds-link:hover{
   color:var(--accent);
   text-shadow:0 0 12px rgba(227,31,37,.65);
-}
+}}
 
 /* ── PARALLAX BACKGROUNDS ────────────────────────── */
 /*  gradient (scroll) layered over image (fixed)       */
@@ -712,7 +726,7 @@ footer{
   body{padding-bottom:0}
   .mobrail{
     display:flex;position:fixed;z-index:950;
-    left:50%;transform:translateX(-50%);bottom:18px;
+    left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));
     gap:6px;padding:6px 10px;
     background:rgba(12,13,16,.85);
     backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
@@ -733,7 +747,7 @@ footer{
     letter-spacing:.04em;text-transform:uppercase;color:inherit;opacity:1;
     pointer-events:none;line-height:1;
   }
-  .mobrail a:hover{color:#fff;background:rgba(255,255,255,.06)}
+  @media (hover:hover) and (pointer:fine){.mobrail a:hover{color:#fff;background:rgba(255,255,255,.06)}}
   .mobrail a.active{
     color:#fff;
     background:linear-gradient(135deg,rgba(227,30,36,.92),rgba(190,20,20,.95));

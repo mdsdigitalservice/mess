@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minha área — DJ Rogério Mess</title>
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -112,9 +112,10 @@ function exp(a){
 }
 function render(){
   $('hi').textContent='Olá'+(data.name?', '+data.name.split(' ')[0]:'');
-  $('sub').textContent=data.tracks.length?`${data.tracks.length} sets liberados para você. Toque em ▶ para ouvir ou no ícone de seta para baixar.`:'';
+  const n=data.tracks.length;$('sub').textContent=n?`${n.toLocaleString('pt-BR')} ${n===1?'set liberado':'sets liberados'} para você. Toque em ▶ para ouvir ou na seta para baixar.`:'';
   $('chips').innerHTML=data.access.map(exp).join('');
   const cats=data.categories;
+  $('tabs').hidden=cats.length<2;
   $('tabs').innerHTML=[{id:'all',label:'Todos'},...cats].map(c=>`<button class="tab" data-k="${c.id}" aria-pressed="${c.id===tab}">${esc(c.label)}</button>`).join('');
   list();
 }
@@ -123,7 +124,7 @@ function list(){
   if(!data.access.length){$('list').innerHTML='<p class="empty">Seu acesso ainda não foi liberado ou venceu. Fale com o Rogério para renovar.</p>';return}
   $('list').innerHTML=rows.map(t=>`<div class="row">
     <button class="ib play" data-id="${t.id}" data-src="${esc(t.src)}" data-t="${esc(t.title)}" aria-label="Ouvir ${esc(t.title)}">${IC.play}</button>
-    <div class="t"><div class="nm">${esc(t.title)}</div><div class="mt">${t.isNew?'<span class="new">NOVO</span> · ':''}${t.bpm?t.bpm+' BPM · ':''}${esc(t.duration)}</div></div>
+    <div class="t"><div class="nm">${esc(t.title)}</div><div class="mt">${[t.isNew?'<span class="new">NOVO</span>':'',t.bpm?t.bpm+' BPM':'',esc(t.duration)].filter(Boolean).join(' · ')}</div></div>
     <a class="ib" href="/api/cliente/download/${t.id}" aria-label="Baixar ${esc(t.title)}" download>${IC.dl}</a></div>`).join('')||'<p class="empty">Nenhum set nesta categoria.</p>';
 }
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){tab=b.dataset.k;render()}});

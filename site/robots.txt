@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /minha-area/
+Disallow: /api/
+Disallow: /media/
+
+Sitemap: https://rogeriomessdj.com.br/sitemap.xml
