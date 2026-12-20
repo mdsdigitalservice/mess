@@ -26,6 +26,11 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
 .in{width:100%;min-height:48px;padding:0 14px;background:var(--bg3);border:1px solid var(--line);border-radius:12px;font-size:16px}
 .btn{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--accent);font-weight:600;cursor:pointer;transition:transform .12s}
 .btn:active{transform:scale(.97)}.btn:disabled{opacity:.5}
+.alt{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.alt p{font-size:13px;color:var(--fg2);margin-bottom:8px;line-height:1.4}
+.btn2{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;text-align:center;transition:transform .12s,border-color .12s}
+.btn2:active{transform:scale(.98)}
+@media (hover:hover) and (pointer:fine){.btn2:hover{border-color:var(--fg3)}}
 .msg{margin-top:12px;font-size:13px;color:#ff8a8e;min-height:18px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .chip{font:500 11px 'JetBrains Mono',monospace;padding:6px 11px;border-radius:99px;background:var(--bg3);color:var(--fg2)}
@@ -61,11 +66,16 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
   <section id="vLogin" hidden>
     <div class="card"><h1>Minha área</h1><p class="sub">Entre para ouvir e baixar os seus sets.</p>
       <form id="fLogin">
-        <div class="field"><label class="f" for="le">E-mail da compra</label><input class="in" id="le" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required></div>
-        <div class="field"><label class="f" for="lp">Senha</label><input class="in" id="lp" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label class="f" for="le">E-mail da compra</label><input class="in" id="le" name="email_cliente" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="seu@email.com" required></div>
+        <div class="field"><label class="f" for="lp">Senha</label><input class="in" id="lp" name="senha_cliente" type="password" autocomplete="current-password" required></div>
         <button class="btn" id="bLogin">Entrar</button><div class="msg" id="mLogin" role="alert"></div>
       </form>
-      <p class="sub" style="margin:14px 0 0;font-size:12px">Primeiro acesso? Use o link de ativação que você recebeu pelo WhatsApp. Perdeu o link? Peça um novo.</p>
+      <div class="alt">
+        <p>Primeiro acesso depois da compra, ou esqueceu a senha?</p>
+        <a class="btn2" href="https://api.whatsapp.com/send?phone=5565996226120&text=Ol%C3%A1!%20Preciso%20de%20ajuda%20com%20o%20meu%20acesso%20%C3%A0%20Minha%20%C3%A1rea." target="_blank" rel="noopener">Pedir meu link de acesso pelo WhatsApp</a>
+        <p style="margin-top:16px">Ainda não tem acesso?</p>
+        <a class="btn2" href="/packs/">Ver os packs e o VIP</a>
+      </div>
     </div>
   </section>
   <!-- ativar -->
