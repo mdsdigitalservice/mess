@@ -140,6 +140,49 @@ async function handleSets(request, env) {
   });
 }
 
+/* ───────────── /api/packs (vitrine pública) ───────────── */
+
+async function handlePacks(request, env) {
+  const origin = new URL(request.url).origin;
+  const { results: packs } = await env.DB.prepare("SELECT slug, kind, category, name, description, price_cents, period, checkout_url FROM packs WHERE active = 1 ORDER BY position ASC").all();
+  const { results: tracks } = await env.DB.prepare('SELECT title, file, category FROM tracks WHERE active = 1 ORDER BY position ASC, id DESC').all();
+  const out = packs.map((p) => {
+    const rows = p.kind === 'vip' ? tracks : tracks.filter((t) => t.category === p.category);
+    const preview = rows.find((t) => t.file);
+    return {
+      slug: p.slug, kind: p.kind, category: p.category, name: p.name, description: p.description,
+      price_cents: p.price_cents, period: p.period,
+      checkout_url: p.price_cents > 0 && /^https:\/\//.test(p.checkout_url) ? p.checkout_url : '',
+      count: rows.length,
+      titles: rows.slice(0, 5).map((t) => t.title),
+      preview: preview ? { title: preview.title, src: `${origin}/media/${encodeURIComponent(preview.file.replace(/^media\//, ''))}` } : null,
+    };
+  });
+  return json({ packs: out }, 200, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
+}
+
+/* ───────────── /api/admin/packs (edição pelo painel) ───────────── */
+
+async function handleAdminPacks(request, env, slug) {
+  if (request.method === 'GET' && !slug) {
+    const { results } = await env.DB.prepare('SELECT * FROM packs ORDER BY position ASC').all();
+    return json({ packs: results });
+  }
+  if (request.method === 'PATCH' && slug) {
+    let b; try { b = await request.json(); } catch { return json({ error: 'JSON inválido' }, 400); }
+    const name = String(b.name ?? '').trim().slice(0, 80);
+    const description = String(b.description ?? '').trim().slice(0, 400);
+    const price = Math.round(Number(b.price_cents));
+    const checkout = String(b.checkout_url ?? '').trim().slice(0, 500);
+    if (!name || !Number.isFinite(price) || price < 0 || price > 10000000) return json({ error: 'Dados inválidos' }, 400);
+    if (checkout && !/^https:\/\//.test(checkout)) return json({ error: 'O link de compra precisa começar com https://' }, 400);
+    const r = await env.DB.prepare('UPDATE packs SET name=?, description=?, price_cents=?, checkout_url=?, active=? WHERE slug=?')
+      .bind(name, description, price, checkout, b.active === false || b.active === 0 ? 0 : 1, slug).run();
+    return r.meta.changes ? json({ ok: true }) : json({ error: 'Pack não encontrado' }, 404);
+  }
+  return json({ error: 'Método não permitido' }, 405);
+}
+
 /* ───────────── /media/:nome (R2 privado, com Range) ───────────── */
 
 async function handleMedia(request, env, name) {
@@ -443,6 +486,7 @@ export default {
       return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } });
     }
     if ((method === 'GET' || method === 'HEAD') && path === '/api/sets') return handleSets(request, env);
+    if ((method === 'GET' || method === 'HEAD') && path === '/api/packs') return handlePacks(request, env);
     if ((method === 'GET' || method === 'HEAD') && path.startsWith('/media/')) {
       let name;
       try { name = decodeURIComponent(path.slice('/media/'.length)); } catch { return new Response('Não encontrado', { status: 404 }); }
@@ -469,6 +513,9 @@ export default {
     if (path === '/api/tracks/bulk' && method === 'POST') return handleBulk(request, env);
     if (path === '/api/media-status' && method === 'GET') return handleMediaStatus(env);
     if (path === '/api/export' && method === 'GET') return handleExport(env);
+    if (path === '/api/admin/packs') return handleAdminPacks(request, env, null);
+    const ap = path.match(/^\/api\/admin\/packs\/([a-z]+)$/);
+    if (ap) return handleAdminPacks(request, env, ap[1]);
     if (path === '/api/tracks') return handleTracks(request, env, null);
     const t = path.match(/^\/api\/tracks\/(\d+)$/);
     if (t) return handleTracks(request, env, Number(t[1]));

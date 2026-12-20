@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Packs — DJ Rogério Mess</title>
+<meta name="description" content="Packs de sets do DJ Rogério Mess por categoria e acesso VIP a tudo que for publicado.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--bg2:#121214;--bg3:#1A1A1D;--fg:#fff;--fg2:rgba(255,255,255,.6);--fg3:rgba(255,255,255,.32);--accent:#E31F25;--accent2:#B6191E;--line:rgba(255,255,255,.1);--vip:#ECF74A}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+a{color:inherit;text-decoration:none}
+button,a{touch-action:manipulation}
+header{display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);z-index:5}
+.brand{font-family:'Bruno Ace',sans-serif;font-size:15px;letter-spacing:.04em}
+.back{font:500 13px 'JetBrains Mono',monospace;color:var(--fg2);min-height:44px;display:flex;align-items:center}
+main{max-width:1000px;margin:0 auto;padding:28px 18px 60px}
+h1{font-family:'Bruno Ace',sans-serif;font-size:clamp(26px,6vw,42px);line-height:1.1}
+.lead{color:var(--fg2);margin:12px 0 22px;max-width:560px;line-height:1.5}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:20px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg2);font:500 13px 'JetBrains Mono',monospace;cursor:pointer;user-select:none}
+.tab[aria-pressed=true]{background:var(--fg);color:#000;border-color:var(--fg)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.card.vip{border-color:rgba(236,247,74,.45);background:linear-gradient(160deg,#17180a,var(--bg2))}
+.badge{align-self:flex-start;font:500 11px 'JetBrains Mono',monospace;padding:5px 10px;border-radius:999px;background:rgba(227,31,37,.14);color:#ff6b70;letter-spacing:.05em}
+.vip .badge{background:rgba(236,247,74,.14);color:var(--vip)}
+.card h2{font-size:20px;line-height:1.2}
+.desc{color:var(--fg2);font-size:14px;line-height:1.5}
+.meta{font:400 12px 'JetBrains Mono',monospace;color:var(--fg3)}
+ul.titles{list-style:none;padding:0;display:grid;gap:6px;font-size:13px;color:var(--fg2)}
+ul.titles li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:14px;position:relative}
+ul.titles li::before{content:"♪";position:absolute;left:0;color:var(--accent)}
+.price{font:600 28px Inter,sans-serif}
+.price small{font:400 13px 'JetBrains Mono',monospace;color:var(--fg2)}
+.row{display:flex;gap:10px;align-items:center;margin-top:auto}
+.btn{flex:1;min-height:48px;border:0;border-radius:12px;font:600 15px Inter,sans-serif;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s,background .12s}
+.btn:active{transform:scale(.97)}
+.buy{background:var(--accent);color:#fff}.buy:active{background:var(--accent2)}
+.vip .buy{background:var(--vip);color:#000}
+.soon{background:var(--bg3);color:var(--fg3);cursor:default}
+.play{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.play svg{width:20px;height:20px;fill:currentColor}
+.play.on{background:var(--fg);color:#000}
+.empty{color:var(--fg2);padding:30px 0}
+footer{padding:24px 18px;text-align:center;color:var(--fg3);font:400 12px 'JetBrains Mono',monospace}
+@media (hover:hover) and (pointer:fine){.tab:hover{border-color:var(--fg3)}.play:hover{border-color:var(--fg3)}.buy:hover{filter:brightness(1.08)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="/">ROGÉRIO MESS</a><a class="back" href="/">← Voltar ao site</a></header>
+<main>
+  <h1>Packs de sets</h1>
+  <p class="lead">Escolha a categoria e leve todos os sets dela. Novos sets publicados na categoria entram no pack. Quem é VIP leva tudo.</p>
+  <div class="tabs" id="tabs" role="group" aria-label="Categorias"></div>
+  <div class="grid" id="grid" aria-live="polite"></div>
+</main>
+<footer>© DJ Rogério Mess</footer>
+<audio id="au" preload="none"></audio>
+<script>
+const LABEL={all:'Todos',house:'House',flashback:'FlashBack',sertanejo:'Sertanejo',vip:'VIP'};
+const grid=document.getElementById('grid'),tabs=document.getElementById('tabs'),au=document.getElementById('au');
+let packs=[],filter=location.hash.slice(1)||'all',playing=null;
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+function renderTabs(){
+  tabs.innerHTML=Object.keys(LABEL).map(k=>`<button class="tab" data-k="${k}" aria-pressed="${k===filter}">${LABEL[k]}</button>`).join('');
+}
+function render(){
+  const list=packs.filter(p=>filter==='all'||(filter==='vip'?p.kind==='vip':p.category===filter));
+  if(!list.length){grid.innerHTML='<p class="empty">Nenhum pack nessa categoria.</p>';return}
+  grid.innerHTML=list.map(p=>{
+    const vip=p.kind==='vip',has=p.price_cents>0;
+    const per=p.period==='month'?'<small> /mês</small>':p.period==='year'?'<small> /ano</small>':'';
+    const buy=p.checkout_url
+      ? `<a class="btn buy" href="${esc(p.checkout_url)}" rel="noopener">${vip?'Quero ser VIP':'Comprar pack'}</a>`
+      : `<span class="btn soon">Em breve</span>`;
+    return `<article class="card${vip?' vip':''}">
+      <span class="badge">${vip?'ACESSO TOTAL':esc((LABEL[p.category]||'').toUpperCase())}</span>
+      <h2>${esc(p.name)}</h2>
+      <p class="desc">${esc(p.description)}</p>
+      <p class="meta">${p.count} ${p.count===1?'set':'sets'} ${vip?'no total':'no pack'}</p>
+      ${p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+      <div class="price">${has?brl(p.price_cents)+per:'<small>Preço em breve</small>'}</div>
+      <div class="row">${p.preview?`<button class="play" data-src="${esc(p.preview.src)}" aria-label="Ouvir prévia de ${esc(p.preview.title)}">${PLAY}</button>`:''}${buy}</div>
+    </article>`}).join('');
+}
+tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;filter=b.dataset.k;history.replaceState(null,'','#'+filter);renderTabs();render()});
+grid.addEventListener('click',e=>{
+  const b=e.target.closest('.play');if(!b)return;
+  if(playing===b){au.pause();return}
+  if(playing){playing.classList.remove('on');playing.innerHTML=PLAY}
+  playing=b;au.src=b.dataset.src;au.play().catch(()=>{});b.classList.add('on');b.innerHTML=PAUSE;
+});
+au.addEventListener('pause',()=>{if(playing){playing.classList.remove('on');playing.innerHTML=PLAY;playing=null}});
+fetch('/api/packs').then(r=>r.json()).then(d=>{packs=d.packs||[];if(!LABEL[filter])filter='all';renderTabs();render()})
+  .catch(()=>{grid.innerHTML='<p class="empty">Não foi possível carregar os packs. Tente de novo.</p>'});
+renderTabs();
+</script>
+</body>
+</html>
