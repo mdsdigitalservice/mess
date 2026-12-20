@@ -44,6 +44,8 @@ h1{font-family:'Bruno Ace',sans-serif;font-size:clamp(26px,6vw,42px);line-height
 .desc{color:var(--fg2);font-size:14px;line-height:1.5}
 .meta{font:400 12px 'JetBrains Mono',monospace;color:var(--fg3)}
 ul.titles{list-style:none;padding:0;display:grid;gap:6px;font-size:13px;color:var(--fg2)}
+ul.titles.perks li{white-space:normal}
+ul.titles.perks li::before{content:"✓";color:var(--vip)}
 ul.titles li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:14px;position:relative}
 ul.titles li::before{content:"♪";position:absolute;left:0;color:var(--accent)}
 .price{font:600 28px Inter,sans-serif}
@@ -97,7 +99,7 @@ function render(){
       <h2>${esc(p.name)}</h2>
       <p class="desc">${esc(p.description)}</p>
       <p class="meta">${p.count.toLocaleString('pt-BR')} ${p.count===1?'set':'sets'} ${vip?'no total e atualizando com muito mais':'no pack'}</p>
-      ${p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+      ${vip?`<ul class="titles perks"><li>Todos os packs: House, FlashBack e Sertanejo</li><li>Todo set novo já incluído</li><li>Baixe tudo na sua Minha área</li></ul>`:p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
       <div class="price">${has?brl(p.price_cents)+per:'<small>Preço em breve</small>'}</div>
       <div class="row">${p.preview?`<button class="play" data-src="${esc(p.preview.src)}" aria-label="Ouvir prévia de ${esc(p.preview.title)}">${PLAY}</button>`:''}${buy}</div>
     </article>`}).join('');
