@@ -9,3 +9,4 @@ cpanel-bridge/upload-secret.php
 
 # cache local do wrangler
 .wrangler/
+.dev.vars

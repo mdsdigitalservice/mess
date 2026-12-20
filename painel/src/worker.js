@@ -12,6 +12,9 @@ const SECTION_META = {
 };
 
 const SESSION_COOKIE = 'mess_admin';
+const CLIENT_COOKIE = 'mess_cli';
+const CLIENT_SESSION_SECONDS = 30 * 24 * 60 * 60;
+const MEDIA_URL_SECONDS = 6 * 60 * 60;
 const SESSION_SECONDS = 8 * 60 * 60;
 const PBKDF2_ITERATIONS = 100000; // máximo aceito pelo runtime do Workers
 const PART_SIZE = 16 * 1024 * 1024; // tamanho fixo de cada parte do upload
@@ -83,18 +86,15 @@ async function hmac(secret, data) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
 
-async function createSession(env, username) {
-  const payload = b64url(enc.encode(JSON.stringify({ sub: username, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
-  const sig = b64url(await hmac(env.SESSION_SECRET, payload));
-  return `${payload}.${sig}`;
+async function signToken(env, claims, seconds) {
+  const payload = b64url(enc.encode(JSON.stringify({ ...claims, exp: Math.floor(Date.now() / 1000) + seconds })));
+  return `${payload}.${b64url(await hmac(env.SESSION_SECRET, payload))}`;
 }
 
-async function readSession(request, env) {
-  if (!env.SESSION_SECRET) return null;
-  const cookie = request.headers.get('Cookie') || '';
-  const m = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`));
-  if (!m) return null;
-  const [payload, sig] = m[1].split('.');
+// Só devolve os dados se a assinatura é válida, não expirou e a audiência (aud) é a esperada.
+async function verifyToken(env, token, aud) {
+  if (!env.SESSION_SECRET || typeof token !== 'string') return null;
+  const [payload, sig] = token.split('.');
   if (!payload || !sig) return null;
   const expected = await hmac(env.SESSION_SECRET, payload);
   let given;
@@ -102,13 +102,43 @@ async function readSession(request, env) {
   if (!timingSafeEqual(expected, given)) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
-    if (typeof data.sub !== 'string' || data.exp < Date.now() / 1000) return null;
+    if (typeof data.sub !== 'string' || data.aud !== aud || data.exp < Date.now() / 1000) return null;
     return data;
   } catch { return null; }
 }
 
-function sessionCookie(value, maxAge) {
-  return `${SESSION_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+function readCookie(request, name) {
+  const m = (request.headers.get('Cookie') || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return m ? m[1] : null;
+}
+
+const createSession = (env, username) => signToken(env, { sub: username, aud: 'admin' }, SESSION_SECONDS);
+const readSession = (request, env) => verifyToken(env, readCookie(request, SESSION_COOKIE), 'admin');
+const readClient = (request, env) => verifyToken(env, readCookie(request, CLIENT_COOKIE), 'cliente');
+
+function sessionCookie(value, maxAge, name = SESSION_COOKIE) {
+  return `${name}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+}
+
+/* ───────────── links assinados de áudio (expiram) ───────────── */
+
+async function mediaSig(env, name, exp) {
+  return b64url(await hmac(env.SESSION_SECRET, `media|${name}|${exp}`));
+}
+
+async function signedMediaUrl(env, origin, file) {
+  const name = file.replace(/^media\//, '');
+  const exp = Math.floor(Date.now() / 1000) + MEDIA_URL_SECONDS;
+  return `${origin}/media/${encodeURIComponent(name)}?e=${exp}&s=${await mediaSig(env, name, exp)}`;
+}
+
+async function validMediaSig(env, name, params) {
+  const exp = Number(params.get('e'));
+  const sig = params.get('s') || '';
+  if (!Number.isFinite(exp) || exp < Date.now() / 1000 || !sig) return false;
+  let given, expected;
+  try { given = b64urlDecode(sig); expected = b64urlDecode(await mediaSig(env, name, exp)); } catch { return false; }
+  return timingSafeEqual(expected, given);
 }
 
 /* ───────────── /api/sets (público) ───────────── */
@@ -116,7 +146,7 @@ function sessionCookie(value, maxAge) {
 async function handleSets(request, env) {
   const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration FROM tracks WHERE active = 1 ORDER BY position ASC, id DESC').all();
   const origin = new URL(request.url).origin;
-  const sections = CATEGORIES.map((cat) => {
+  const sections = (await Promise.all(CATEGORIES.map(async (cat) => {
     const rows = results.filter((r) => r.category === cat);
     if (!rows.length) return null;
     const meta = SECTION_META[cat];
@@ -124,19 +154,19 @@ async function handleSets(request, env) {
       id: cat,
       ...meta,
       count: rows.length,
-      tracks: rows.map((t) => ({
+      tracks: await Promise.all(rows.map(async (t) => ({
         title: t.title,
         tags: extractTags(t.title),
         bpm: t.bpm,
         dur: t.duration || '',
-        src: t.file ? `${origin}/media/${encodeURIComponent(t.file.replace(/^media\//, ''))}` : undefined,
-      })),
+        src: t.file ? await signedMediaUrl(env, origin, t.file) : undefined,
+      }))),
     };
-  }).filter(Boolean);
+  }))).filter(Boolean);
 
   return json({ artist: 'Rogério Mess', sections }, 200, {
     'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+    'Cache-Control': 'public, max-age=60',
   });
 }
 
@@ -146,7 +176,7 @@ async function handlePacks(request, env) {
   const origin = new URL(request.url).origin;
   const { results: packs } = await env.DB.prepare("SELECT slug, kind, category, name, description, price_cents, period, checkout_url FROM packs WHERE active = 1 ORDER BY position ASC").all();
   const { results: tracks } = await env.DB.prepare('SELECT title, file, category FROM tracks WHERE active = 1 ORDER BY position ASC, id DESC').all();
-  const out = packs.map((p) => {
+  const out = await Promise.all(packs.map(async (p) => {
     const rows = p.kind === 'vip' ? tracks : tracks.filter((t) => t.category === p.category);
     const preview = rows.find((t) => t.file);
     return {
@@ -155,10 +185,10 @@ async function handlePacks(request, env) {
       checkout_url: p.price_cents > 0 && /^https:\/\//.test(p.checkout_url) ? p.checkout_url : '',
       count: rows.length,
       titles: rows.slice(0, 5).map((t) => t.title),
-      preview: preview ? { title: preview.title, src: `${origin}/media/${encodeURIComponent(preview.file.replace(/^media\//, ''))}` } : null,
+      preview: preview ? { title: preview.title, src: await signedMediaUrl(env, origin, preview.file) } : null,
     };
-  });
-  return json({ packs: out }, 200, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
+  }));
+  return json({ packs: out }, 200, { 'Cache-Control': 'public, max-age=60' });
 }
 
 /* ───────────── /api/admin/packs (edição pelo painel) ───────────── */
@@ -185,11 +215,7 @@ async function handleAdminPacks(request, env, slug) {
 
 /* ───────────── /media/:nome (R2 privado, com Range) ───────────── */
 
-async function handleMedia(request, env, name) {
-  if (!name || name.includes('/') || name.includes('\\') || name.startsWith('.') || !/\.mp3$/i.test(name)) {
-    return new Response('Não encontrado', { status: 404 });
-  }
-  const key = `media/${name}`;
+async function serveObject(request, env, key, { attachment = '' } = {}) {
   const range = request.headers.get('Range');
   const object = await env.MEDIA.get(key, range ? { range: request.headers } : undefined);
   if (!object) return new Response('Não encontrado', { status: 404 });
@@ -197,9 +223,9 @@ async function handleMedia(request, env, name) {
   const headers = new Headers({
     'Content-Type': 'audio/mpeg',
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'public, max-age=86400',
+    'Cache-Control': 'private, max-age=3600',
     ETag: object.httpEtag,
-    'Content-Disposition': 'inline',
+    'Content-Disposition': attachment || 'inline',
     'X-Content-Type-Options': 'nosniff',
   });
 
@@ -211,6 +237,15 @@ async function handleMedia(request, env, name) {
   }
   headers.set('Content-Length', String(object.size));
   return new Response(request.method === 'HEAD' ? null : object.body, { status: 200, headers });
+}
+
+async function handleMedia(request, env, name, params) {
+  if (!name || name.includes('/') || name.includes('\\') || name.startsWith('.') || !/\.mp3$/i.test(name)) {
+    return new Response('Não encontrado', { status: 404 });
+  }
+  const allowed = (await validMediaSig(env, name, params)) || (await readSession(request, env));
+  if (!allowed) return new Response('Link expirado ou inválido. Recarregue a página.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  return serveObject(request, env, `media/${name}`);
 }
 
 /* ───────────── login ───────────── */
@@ -474,6 +509,165 @@ async function handleUpload(request, env, action, url) {
   return json({ error: 'Método não permitido' }, 405);
 }
 
+/* ───────────── área do cliente ───────────── */
+
+const ACCESS_SLUGS = [...CATEGORIES, 'vip'];
+
+function normEmail(v) {
+  const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  const at = e.indexOf('@');
+  if (e.length > 180 || at < 1 || at !== e.lastIndexOf('@') || e.indexOf('.', at) < at + 2 || e.endsWith('.') || e.includes(' ')) return '';
+  return e;
+}
+
+async function sha256Hex(text) {
+  return toHex(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+}
+
+async function tooManyAttempts(env, request, tag) {
+  const ip = `${tag}:${request.headers.get('CF-Connecting-IP') || 'local'}`;
+  const since = Math.floor(Date.now() / 1000) - 15 * 60;
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND ts > ?').bind(ip, since).first();
+  return { blocked: row.n >= 8, ip, since };
+}
+const noteAttempt = (env, ip) => env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
+
+// Categorias liberadas para um e-mail agora (VIP = todas). Vencimento e revogação valem em cada requisição.
+async function activeAccess(env, email) {
+  const now = Math.floor(Date.now() / 1000);
+  const { results } = await env.DB.prepare('SELECT id, slug, expires_at FROM access WHERE email = ? AND revoked = 0 AND (expires_at IS NULL OR expires_at > ?)').bind(email, now).all();
+  return results;
+}
+const allowedCategories = (rows) => (rows.some((r) => r.slug === 'vip') ? CATEGORIES : CATEGORIES.filter((c) => rows.some((r) => r.slug === c)));
+
+async function clientCookieFor(env, email) {
+  return sessionCookie(await signToken(env, { sub: email, aud: 'cliente' }, CLIENT_SESSION_SECONDS), CLIENT_SESSION_SECONDS, CLIENT_COOKIE);
+}
+
+async function handleClientLogin(request, env) {
+  const gate = await tooManyAttempts(env, request, 'c');
+  if (gate.blocked) return json({ error: 'Muitas tentativas. Aguarde alguns minutos.' }, 429);
+  const body = await request.json().catch(() => null);
+  const email = normEmail(body && body.email);
+  const password = body && typeof body.password === 'string' ? body.password : '';
+  if (!email || !password || password.length > 200) return json({ error: 'Informe e-mail e senha.' }, 400);
+  const c = await env.DB.prepare('SELECT pass_hash FROM customers WHERE email = ?').bind(email).first();
+  // Sempre calcula o hash, para o tempo de resposta não revelar se o e-mail existe.
+  const ok = await verifyPassword(password, c && c.pass_hash ? c.pass_hash : 'pbkdf2.100000.00.00');
+  if (!c || !c.pass_hash || !ok) { await noteAttempt(env, gate.ip); return json({ error: 'E-mail ou senha inválidos.' }, 401); }
+  await env.DB.prepare('DELETE FROM login_attempts WHERE ip = ? OR ts < ?').bind(gate.ip, gate.since).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, email) });
+}
+
+async function handleClientActivate(request, env) {
+  const gate = await tooManyAttempts(env, request, 'a');
+  if (gate.blocked) return json({ error: 'Muitas tentativas. Aguarde alguns minutos.' }, 429);
+  const body = await request.json().catch(() => null);
+  const token = body && typeof body.token === 'string' ? body.token : '';
+  const password = body && typeof body.password === 'string' ? body.password : '';
+  if (password.length < 8 || password.length > 200) return json({ error: 'A senha precisa ter pelo menos 8 caracteres.' }, 400);
+  const hash = await sha256Hex(token);
+  const row = await env.DB.prepare('SELECT email FROM customer_tokens WHERE hash = ? AND used = 0 AND expires_at > ?').bind(hash, Math.floor(Date.now() / 1000)).first();
+  if (!row) { await noteAttempt(env, gate.ip); return json({ error: 'Link inválido ou vencido. Peça um novo link.' }, 400); }
+  await env.DB.batch([
+    env.DB.prepare('UPDATE customers SET pass_hash = ? WHERE email = ?').bind(await hashPassword(password), row.email),
+    env.DB.prepare('UPDATE customer_tokens SET used = 1 WHERE hash = ?').bind(hash),
+  ]);
+  return json({ ok: true }, 200, { 'Set-Cookie': await clientCookieFor(env, row.email) });
+}
+
+async function handleClientMe(request, env, session) {
+  const origin = new URL(request.url).origin;
+  const customer = await env.DB.prepare('SELECT email, name FROM customers WHERE email = ?').bind(session.sub).first();
+  if (!customer) return json({ error: 'Não autenticado' }, 401);
+  const rows = await activeAccess(env, customer.email);
+  const cats = allowedCategories(rows);
+  let tracks = [];
+  if (cats.length) {
+    const ph = cats.map(() => '?').join(',');
+    const { results } = await env.DB.prepare(`SELECT id, title, file, category, bpm, duration, created_at FROM tracks WHERE active = 1 AND file IS NOT NULL AND category IN (${ph}) ORDER BY position ASC, id DESC`).bind(...cats).all();
+    const first = await env.DB.prepare('SELECT MIN(created_at) AS d FROM tracks').first();
+    const toSec = (d) => Date.parse(String(d).replace(' ', 'T') + 'Z') / 1000;
+    const recent = Math.max(Date.now() / 1000 - 14 * 86400, toSec(first.d) + 86400); // ignora a carga inicial
+    tracks = await Promise.all(results.map(async (t) => ({
+      id: t.id, title: t.title, category: t.category, bpm: t.bpm, duration: t.duration || '',
+      isNew: toSec(t.created_at) > recent,
+      src: await signedMediaUrl(env, origin, t.file),
+    })));
+  }
+  const packs = rows.map((r) => ({ slug: r.slug, expires_at: r.expires_at }));
+  return json({ name: customer.name, email: customer.email, access: packs, categories: cats.map((c) => ({ id: c, label: SECTION_META[c].short })), tracks });
+}
+
+function fileNameFor(title) {
+  return `${slugify(title.replace(/#/g, ' ')).slice(0, 80)}.mp3`;
+}
+
+async function handleClientDownload(request, env, session, id) {
+  const rows = await activeAccess(env, session.sub);
+  const cats = allowedCategories(rows);
+  const t = await env.DB.prepare('SELECT id, title, file, category FROM tracks WHERE id = ? AND active = 1 AND file IS NOT NULL').bind(id).first();
+  if (!t) return json({ error: 'Faixa não encontrada.' }, 404);
+  if (!cats.includes(t.category)) return json({ error: 'Seu acesso não inclui esta categoria.' }, 403);
+  const name = fileNameFor(t.title);
+  const disp = `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  return serveObject(request, env, t.file, { attachment: disp });
+}
+
+/* ───────────── clientes e acessos (painel) ───────────── */
+
+async function newActivationLink(env, origin, email) {
+  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare('INSERT INTO customer_tokens (hash, email, expires_at) VALUES (?, ?, ?)')
+    .bind(await sha256Hex(token), email, Math.floor(Date.now() / 1000) + 7 * 86400).run();
+  return `${origin}/minha-area/#ativar=${token}`;
+}
+
+async function handleAdminCustomers(request, env, url) {
+  if (request.method === 'GET') {
+    const { results: cs } = await env.DB.prepare('SELECT email, name, whatsapp, pass_hash IS NOT NULL AS has_password, created_at FROM customers ORDER BY created_at DESC').all();
+    const { results: acc } = await env.DB.prepare('SELECT id, email, slug, source, expires_at, revoked FROM access ORDER BY id DESC').all();
+    return json({ customers: cs.map((c) => ({ ...c, access: acc.filter((a) => a.email === c.email) })) });
+  }
+  if (request.method === 'POST') {
+    const b = await request.json().catch(() => null);
+    const email = normEmail(b && b.email);
+    if (!email) return json({ error: 'E-mail inválido.' }, 400);
+    const name = String((b && b.name) || '').trim().slice(0, 120);
+    const whatsapp = String((b && b.whatsapp) || '').replace(/\D/g, '').slice(0, 15);
+    const slugs = Array.isArray(b && b.slugs) ? [...new Set(b.slugs.filter((x) => ACCESS_SLUGS.includes(x)))] : [];
+    const days = b && b.vip_days ? Math.round(Number(b.vip_days)) : 0;
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare('INSERT INTO customers (email, name, whatsapp, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name = CASE WHEN excluded.name != \'\' THEN excluded.name ELSE customers.name END, whatsapp = CASE WHEN excluded.whatsapp != \'\' THEN excluded.whatsapp ELSE customers.whatsapp END')
+      .bind(email, name, whatsapp, now).run();
+    for (const slug of slugs) {
+      const exp = slug === 'vip' && days > 0 && days <= 3650 ? now + days * 86400 : null;
+      // Reconcede: um acesso ativo do mesmo tipo é renovado em vez de duplicado.
+      const cur = await env.DB.prepare('SELECT id FROM access WHERE email = ? AND slug = ? AND revoked = 0').bind(email, slug).first();
+      if (cur) await env.DB.prepare('UPDATE access SET expires_at = ? WHERE id = ?').bind(exp, cur.id).run();
+      else await env.DB.prepare('INSERT INTO access (email, slug, source, expires_at, created_at) VALUES (?, ?, \'manual\', ?, ?)').bind(email, slug, exp, now).run();
+    }
+    const c = await env.DB.prepare('SELECT pass_hash IS NOT NULL AS has_password FROM customers WHERE email = ?').bind(email).first();
+    const link = c.has_password ? '' : await newActivationLink(env, url.origin, email);
+    return json({ ok: true, email, has_password: !!c.has_password, link });
+  }
+  return json({ error: 'Método não permitido' }, 405);
+}
+
+async function handleAdminCustomerLink(request, env, url) {
+  const b = await request.json().catch(() => null);
+  const email = normEmail(b && b.email);
+  const c = email && await env.DB.prepare('SELECT email FROM customers WHERE email = ?').bind(email).first();
+  if (!c) return json({ error: 'Cliente não encontrado.' }, 404);
+  return json({ link: await newActivationLink(env, url.origin, email) });
+}
+
+async function handleAdminRevoke(request, env, id) {
+  if (request.method !== 'DELETE') return json({ error: 'Método não permitido' }, 405);
+  const r = await env.DB.prepare('UPDATE access SET revoked = 1 WHERE id = ?').bind(id).run();
+  return r.meta.changes ? json({ ok: true }) : json({ error: 'Acesso não encontrado.' }, 404);
+}
+
 /* ───────────── roteador ───────────── */
 
 export default {
@@ -490,7 +684,7 @@ export default {
     if ((method === 'GET' || method === 'HEAD') && path.startsWith('/media/')) {
       let name;
       try { name = decodeURIComponent(path.slice('/media/'.length)); } catch { return new Response('Não encontrado', { status: 404 }); }
-      return handleMedia(request, env, name);
+      return handleMedia(request, env, name, url.searchParams);
     }
 
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
@@ -499,6 +693,18 @@ export default {
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = request.headers.get('Origin');
       if (origin && origin !== url.origin) return json({ error: 'Origem não permitida' }, 403);
+    }
+
+    if (path === '/api/cliente/login' && method === 'POST') return handleClientLogin(request, env);
+    if (path === '/api/cliente/ativar' && method === 'POST') return handleClientActivate(request, env);
+    if (path === '/api/cliente/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0, CLIENT_COOKIE) });
+    if (path === '/api/cliente/me' || path.startsWith('/api/cliente/download/')) {
+      const client = await readClient(request, env);
+      if (!client) return json({ error: 'Não autenticado' }, 401);
+      if (path === '/api/cliente/me' && method === 'GET') return handleClientMe(request, env, client);
+      const d = path.match(/^\/api\/cliente\/download\/(\d+)$/);
+      if (d && (method === 'GET' || method === 'HEAD')) return handleClientDownload(request, env, client, Number(d[1]));
+      return json({ error: 'Não encontrado' }, 404);
     }
 
     if (path === '/api/login' && method === 'POST') return handleLogin(request, env);
@@ -513,6 +719,10 @@ export default {
     if (path === '/api/tracks/bulk' && method === 'POST') return handleBulk(request, env);
     if (path === '/api/media-status' && method === 'GET') return handleMediaStatus(env);
     if (path === '/api/export' && method === 'GET') return handleExport(env);
+    if (path === '/api/admin/customers') return handleAdminCustomers(request, env, url);
+    if (path === '/api/admin/customers/link' && method === 'POST') return handleAdminCustomerLink(request, env, url);
+    const rv = path.match(/^\/api\/admin\/access\/(\d+)$/);
+    if (rv) return handleAdminRevoke(request, env, Number(rv[1]));
     if (path === '/api/admin/packs') return handleAdminPacks(request, env, null);
     const ap = path.match(/^\/api\/admin\/packs\/([a-z]+)$/);
     if (ap) return handleAdminPacks(request, env, ap[1]);

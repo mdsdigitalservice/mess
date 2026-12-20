@@ -141,6 +141,8 @@ button.pill:active{background:var(--bg3)}
 
 @media (hover:hover) and (pointer:fine){.icon-btn:hover,.act:hover{background:rgba(255,255,255,.05)}.row:hover{background:rgba(255,255,255,.03)}.tab:hover,.pill:hover{background:var(--bg2)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;font-size:.95rem}.chk input{width:22px;height:22px;accent-color:var(--accent)}
+.chip .x{cursor:pointer}
 </style>
 </head>
 <body>
@@ -200,6 +202,29 @@ button.pill:active{background:var(--bg3)}
       <a class="btn ghost block" href="/packs/" target="_blank" rel="noopener" style="text-decoration:none;margin-top:14px">Ver a vitrine /packs</a>
     </section>
 
+    <!-- CLIENTES -->
+    <section id="v-cli" hidden>
+      <div class="card" style="margin-top:14px">
+        <h2>Liberar acesso</h2>
+        <form id="cliForm">
+          <div class="field"><label class="f" for="ce">E-mail do cliente</label><input class="in" id="ce" type="email" inputmode="email" autocapitalize="none" autocomplete="off" required></div>
+          <div class="field"><label class="f" for="cn">Nome</label><input class="in" id="cn" autocomplete="off"></div>
+          <div class="field"><label class="f" for="cw">WhatsApp (com DDD)</label><input class="in" id="cw" inputmode="tel" autocomplete="off" placeholder="65 99999-9999"></div>
+          <label class="f">O que liberar</label>
+          <div id="cSlugs" style="display:grid;gap:4px;margin-bottom:12px">
+            <label class="chk"><input type="checkbox" value="house"> Pack House</label>
+            <label class="chk"><input type="checkbox" value="flashback"> Pack FlashBack</label>
+            <label class="chk"><input type="checkbox" value="sertanejo"> Pack Sertanejo</label>
+            <label class="chk"><input type="checkbox" value="vip"> Acesso VIP (tudo)</label>
+          </div>
+          <div class="field"><label class="f" for="cv">Duração do VIP</label><select class="in" id="cv"><option value="30">30 dias</option><option value="90">90 dias</option><option value="365">1 ano</option><option value="0">Sem vencimento</option></select></div>
+          <button class="btn block" id="cliBtn">Liberar e gerar link</button>
+          <div id="cliOut"></div>
+        </form>
+      </div>
+      <div class="card"><h2>Clientes</h2><div id="cliList"><div class="msg">Carregando...</div></div></div>
+    </section>
+
     <!-- CONTA -->
     <section id="v-acc" hidden>
       <div class="card" style="margin-top:14px">
@@ -230,6 +255,7 @@ button.pill:active{background:var(--bg3)}
     <button data-go="list" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Faixas</button>
     <button data-go="up"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Enviar</button>
     <button data-go="packs"><svg class="i" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Packs</button>
+    <button data-go="cli"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0114 0"/><path d="M17 11a3 3 0 100-6M22 20a6 6 0 00-4-5.6"/></svg>Clientes</button>
     <button data-go="acc"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Conta</button>
   </nav>
 
@@ -282,13 +308,14 @@ function toast(msg,err){const t=$('toast');t.textContent=msg;t.className='toast 
 
 /* ── telas ── */
 function showApp(on){$('loginView').hidden=on;$('appView').hidden=!on}
-const TITLES={list:'Faixas',up:'Enviar sets',packs:'Packs',acc:'Conta'};
+const TITLES={list:'Faixas',up:'Enviar sets',packs:'Packs',cli:'Clientes',acc:'Conta'};
 function go(v){
   for(const k of Object.keys(TITLES))$('v-'+k).hidden=k!==v;
   document.querySelectorAll('#nav [data-go]').forEach(b=>b.setAttribute('aria-current',b.dataset.go===v?'page':'false'));
   $('title').textContent=TITLES[v];$('refreshBtn').hidden=v!=='list';
   if(v!=='list'&&selecting)setSelecting(false);
   if(v==='packs')loadPacks();
+  if(v==='cli')loadClients();
   scrollTo({top:0});
 }
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
@@ -317,6 +344,49 @@ $('packList').addEventListener('submit',async e=>{
   try{await api('/api/admin/packs/'+f.dataset.slug,{method:'PATCH',body:JSON.stringify({name:f.elements.name.value,description:f.description.value,price_cents:price,checkout_url:f.checkout_url.value,active:f.active.checked})});toast('Pack salvo')}
   catch(err){toast(err.message,true)}
   btn.disabled=false;
+});
+
+/* ── clientes ── */
+const SLUGNAME={house:'House',flashback:'FlashBack',sertanejo:'Sertanejo',vip:'VIP'};
+const waLink=(wa,name,link)=>{const n=String(wa||'').replace(/\D/g,'');const num=n.length>=10&&!n.startsWith('55')?'55'+n:n;
+  const msg=`Olá${name?' '+name.split(' ')[0]:''}! Seu acesso foi liberado. Crie sua senha e entre na sua área: ${link}`;
+  return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`};
+function linkBox(link,wa,name){
+  return `<div class="card" style="margin:14px 0 0;background:var(--bg2)"><div style="font-size:.8rem;color:var(--fg2);margin-bottom:8px">Link de ativação (vale 7 dias, uso único):</div>
+    <input class="in" readonly value="${esc(link)}" onclick="this.select()" style="font-size:.8rem;margin-bottom:10px">
+    <div style="display:grid;gap:8px"><button type="button" class="btn ghost block" data-copy="${esc(link)}">Copiar link</button>
+    ${wa?`<a class="btn block" style="text-decoration:none" href="${esc(waLink(wa,name,link))}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`:''}</div></div>`;
+}
+async function loadClients(){
+  try{
+    const {customers}=await api('/api/admin/customers');
+    $('cliList').innerHTML=customers.length?customers.map(c=>{
+      const act=c.access.filter(a=>!a.revoked).map(a=>{const ex=a.expires_at?` até ${new Date(a.expires_at*1000).toLocaleDateString('pt-BR')}`:'';const old=a.expires_at&&a.expires_at*1000<Date.now();
+        return `<span class="chip ${old?'warn':''}">${SLUGNAME[a.slug]}${ex}<button class="x" data-rev="${a.id}" aria-label="Revogar ${SLUGNAME[a.slug]}" style="background:none;border:0;color:inherit;margin-left:6px;min-width:28px;min-height:28px">✕</button></span>`}).join('')||'<span style="color:var(--fg3);font-size:.8rem">Sem acesso ativo</span>';
+      return `<div style="padding:12px 0;border-top:1px solid var(--line)"><div style="font-weight:600;overflow-wrap:anywhere">${esc(c.name||c.email)}</div>
+        <div style="font-size:.8rem;color:var(--fg3);margin:2px 0 8px;overflow-wrap:anywhere">${esc(c.email)}${c.has_password?'':' · ainda não criou a senha'}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${act}</div>
+        <button class="btn ghost" data-newlink="${esc(c.email)}" data-wa="${esc(c.whatsapp)}" data-nm="${esc(c.name)}" style="min-height:44px;font-size:.85rem">Novo link de acesso / senha</button><div data-lk></div></div>`}).join(''):'<div class="msg" style="color:var(--fg2)">Nenhum cliente ainda.</div>';
+  }catch(err){$('cliList').innerHTML='<div class="msg">'+esc(err.message)+'</div>'}
+}
+$('cliForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('cliBtn').disabled=true;
+  const slugs=[...$('cSlugs').querySelectorAll('input:checked')].map(i=>i.value);
+  if(!slugs.length){toast('Escolha o que liberar',true);$('cliBtn').disabled=false;return}
+  try{
+    const r=await api('/api/admin/customers',{method:'POST',body:JSON.stringify({email:$('ce').value,name:$('cn').value,whatsapp:$('cw').value,slugs,vip_days:Number($('cv').value)})});
+    $('cliOut').innerHTML=r.link?linkBox(r.link,$('cw').value,$('cn').value):'<div class="msg" style="color:var(--ok)">Acesso atualizado. O cliente já tem senha e entra com o e-mail dele.</div>';
+    toast('Acesso liberado');loadClients();
+  }catch(err){toast(err.message,true)}
+  $('cliBtn').disabled=false;
+});
+document.addEventListener('click',async e=>{
+  const cp=e.target.closest('[data-copy]');
+  if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast('Link copiado')}catch{toast('Toque no campo e copie manualmente',true)}return}
+  const rv=e.target.closest('[data-rev]');
+  if(rv){openConfirm('Revogar este acesso?','O cliente perde o acesso na hora.',async()=>{await api('/api/admin/access/'+rv.dataset.rev,{method:'DELETE'});closeSheet();toast('Acesso revogado');loadClients()});return}
+  const nl=e.target.closest('[data-newlink]');
+  if(nl){try{const r=await api('/api/admin/customers/link',{method:'POST',body:JSON.stringify({email:nl.dataset.newlink})});nl.parentElement.querySelector('[data-lk]').innerHTML=linkBox(r.link,nl.dataset.wa,nl.dataset.nm)}catch(err){toast(err.message,true)}}
 });
 
 /* ── login ── */
