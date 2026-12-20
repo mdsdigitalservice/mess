@@ -668,6 +668,32 @@ async function handleAdminRevoke(request, env, id) {
   return r.meta.changes ? json({ ok: true }) : json({ error: 'Acesso não encontrado.' }, 404);
 }
 
+/* ───────────── home com resumo dos sets no HTML (para buscadores) ───────────── */
+
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function handleHome(request, env) {
+  const res = await env.ASSETS.fetch(request);
+  if (!res.ok || !(res.headers.get('Content-Type') || '').includes('text/html')) return res;
+  let summary = '';
+  try {
+    const { results } = await env.DB.prepare('SELECT title, category FROM tracks WHERE active = 1 ORDER BY position ASC, id DESC').all();
+    const parts = [];
+    for (const cat of CATEGORIES) {
+      const rows = results.filter((r) => r.category === cat);
+      if (!rows.length) continue;
+      const m = SECTION_META[cat];
+      parts.push(`<h3>${escHtml(m.label)} <span>(${rows.length} ${rows.length === 1 ? 'set' : 'sets'})</span></h3><p>${escHtml(m.blurb)}</p><ul>${rows.map((r) => `<li>${escHtml(r.title)}</li>`).join('')}</ul>`);
+    }
+    if (parts.length) summary = `<summary>Ver a lista completa de sets (${results.length})</summary>${parts.join('')}`;
+  } catch { /* sem banco: a página continua funcionando sem o resumo */ }
+  const out = new HTMLRewriter().on('#sets-resumo', { element(el) { if (summary) el.setInnerContent(summary, { html: true }); } }).transform(res);
+  const headers = new Headers(out.headers);
+  headers.delete('ETag');
+  headers.set('Cache-Control', 'public, max-age=60');
+  return new Response(out.body, { status: out.status, headers });
+}
+
 /* ───────────── roteador ───────────── */
 
 export default {
@@ -687,6 +713,7 @@ export default {
       return handleMedia(request, env, name, url.searchParams);
     }
 
+    if (path === '/' && (method === 'GET' || method === 'HEAD')) return handleHome(request, env);
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     // Mudanças de estado só com Origin igual ao do painel (defesa contra CSRF).

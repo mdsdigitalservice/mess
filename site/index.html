@@ -29,6 +29,16 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+/* ── RESUMO DOS SETS (texto para leitura e buscadores) ── */
+.sets-resumo{margin-top:32px;color:var(--fg-2);font-size:14px;line-height:1.6}
+.sets-resumo:empty{display:none}
+.sets-resumo summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:center;font-family:var(--font-sans);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-2);list-style:none}
+.sets-resumo summary::-webkit-details-marker{display:none}
+.sets-resumo[open] summary{color:var(--fg)}
+.sets-resumo h3{font-size:15px;color:var(--fg);margin:22px 0 6px}
+.sets-resumo p{margin:0 0 8px;max-width:680px}
+.sets-resumo ul{list-style:none;padding:0;margin:0;columns:2 320px;column-gap:28px}
+.sets-resumo li{padding:3px 0;break-inside:avoid;overflow-wrap:anywhere}
 /* ── BASE MOBILE ───────────────────────────────── */
 html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 button,a,[role="button"],.trow,.cat-card-item{touch-action:manipulation}
@@ -996,6 +1006,7 @@ footer{
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </a>
     </div>
+    <details class="sets-resumo" id="sets-resumo"></details>
     <audio id="aud" preload="none" controlsList="nodownload" oncontextmenu="return false"></audio>
   </div>
 </section>
