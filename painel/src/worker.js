@@ -725,7 +725,7 @@ async function handleClientDownload(request, env, session, id) {
   const limit = dailyLimit(rows);
   const limitError = () => json({ error: `Você atingiu o limite de ${limit} downloads em 24 horas. Volte amanhã para baixar mais.` }, 429);
 
-  // Minha área consulta a disponibilidade com HEAD, sem reservar cota.
+  // Meus Sets consulta a disponibilidade com HEAD, sem reservar cota.
   if (request.method === 'HEAD') {
     const today = await downloadsToday(env, session.sub);
     if (!today.includes(t.id) && today.length >= limit) return limitError();
@@ -768,7 +768,7 @@ async function newActivationLink(env, origin, email) {
     env.DB.prepare('INSERT INTO customer_tokens (hash, email, expires_at) VALUES (?, ?, ?)')
       .bind(await sha256Hex(token), email, Math.floor(Date.now() / 1000) + 7 * 86400),
   ]);
-  return `${origin}/minha-area/#ativar=${token}`;
+  return `${origin}/meus-sets/#ativar=${token}`;
 }
 
 async function handleAdminCustomers(request, env, url) {

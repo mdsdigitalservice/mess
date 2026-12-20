@@ -66,7 +66,7 @@ footer{padding:24px 18px;text-align:center;color:var(--fg3);font:400 12px 'JetBr
 </style>
 </head>
 <body>
-<header><a class="brand" href="/">ROGÉRIO MESS</a><span style="display:flex;gap:14px"><a class="back" href="/minha-area/">Minha área</a><a class="back" href="/">Site</a></span></header>
+<header><a class="brand" href="/">ROGÉRIO MESS</a><span style="display:flex;gap:14px"><a class="back" href="/meus-sets/">Meus Sets</a><a class="back" href="/">Site</a></span></header>
 <main>
   <h1>Packs de sets</h1>
   <p class="lead">Escolha a categoria e leve os sets dela, para baixar e guardar. Quem é VIP leva tudo, inclusive todos os sets novos que forem publicados.</p>
@@ -99,7 +99,7 @@ function render(){
       <h2>${esc(p.name)}</h2>
       <p class="desc">${esc(p.description)}</p>
       <p class="meta">${p.count.toLocaleString('pt-BR')} ${p.count===1?'set':'sets'} ${vip?'no total e atualizando com muito mais':'no pack hoje'}</p>
-      ${vip?`<ul class="titles perks"><li>Todos os packs: House, FlashBack e Sertanejo</li><li>Todo set novo já incluído</li><li>Baixe tudo na sua Minha área</li></ul>`:p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+      ${vip?`<ul class="titles perks"><li>Todos os packs: House, FlashBack e Sertanejo</li><li>Todo set novo já incluído</li><li>Baixe tudo em Meus Sets</li></ul>`:p.titles.length?`<ul class="titles">${p.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
       <div class="price">${has?brl(p.price_cents)+per:'<small>Preço em breve</small>'}</div>
       <div class="row">${p.preview?`<button class="play" data-src="${esc(p.preview.src)}" aria-label="Ouvir prévia de ${esc(p.preview.title)}">${PLAY}</button>`:''}${buy}</div>
     </article>`}).join('');
