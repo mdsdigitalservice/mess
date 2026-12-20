@@ -350,9 +350,9 @@ $('packList').addEventListener('submit',async e=>{
 });
 
 /* ── clientes ── */
-const SLUGNAME={house:'House',flashback:'FlashBack',sertanejo:'Sertanejo',vip:'VIP'};
+const SLUGNAME={house:'House',flashback:'FlashBack',sertanejo:'Sertanejo',vip:'VIP','vip-anual':'VIP anual'};
 const waLink=(wa,name,link)=>{const n=String(wa||'').replace(/\D/g,'');const num=n.length>=10&&!n.startsWith('55')?'55'+n:n;
-  const msg=`Olá${name?' '+name.split(' ')[0]:''}! Seu acesso foi liberado. Crie sua senha e entre na sua área: ${link}`;
+  const msg=`Olá${name?' '+name.split(' ')[0]:''}! Use este link para criar ou redefinir sua senha em Meus Sets: ${link}`;
   return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`};
 function linkBox(link,wa,name){
   return `<div class="card" style="margin:14px 0 0;background:var(--bg2)"><div style="font-size:.8rem;color:var(--fg2);margin-bottom:8px">Link de ativação (vale 7 dias, uso único):</div>
@@ -365,11 +365,12 @@ async function loadClients(){
     const {customers}=await api('/api/admin/customers');
     $('cliList').innerHTML=customers.length?customers.map(c=>{
       const act=c.access.filter(a=>!a.revoked).map(a=>{const ex=a.expires_at?` até ${new Date(a.expires_at*1000).toLocaleDateString('pt-BR')}`:'';const old=a.expires_at&&a.expires_at*1000<Date.now();
-        return `<span class="chip ${old?'warn':''}">${SLUGNAME[a.slug]}${ex}<button class="x" data-rev="${a.id}" aria-label="Revogar ${SLUGNAME[a.slug]}" style="background:none;border:0;color:inherit;margin-left:6px;min-width:28px;min-height:28px">✕</button></span>`}).join('')||'<span style="color:var(--fg3);font-size:.8rem">Sem acesso ativo</span>';
+        const label=SLUGNAME[a.cakto_plan||a.slug];
+        return `<span class="chip ${old?'warn':''}">${label}${ex}<button class="x" data-rev="${a.id}" aria-label="Revogar ${label}" style="background:none;border:0;color:inherit;margin-left:6px;min-width:28px;min-height:28px">✕</button></span>`}).join('')||'<span style="color:var(--fg3);font-size:.8rem">Sem acesso ativo</span>';
       return `<div style="padding:12px 0;border-top:1px solid var(--line)"><div style="font-weight:600;overflow-wrap:anywhere">${esc(c.name||c.email)}</div>
         <div style="font-size:.8rem;color:var(--fg3);margin:2px 0 8px;overflow-wrap:anywhere">${esc(c.email)}${c.has_password?'':' · ainda não criou a senha'}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${act}</div>
-        <button class="btn ghost" data-newlink="${esc(c.email)}" data-wa="${esc(c.whatsapp)}" data-nm="${esc(c.name)}" style="min-height:44px;font-size:.85rem">Novo link de acesso / senha</button><div data-lk></div></div>`}).join(''):'<div class="msg" style="color:var(--fg2)">Nenhum cliente ainda.</div>';
+        <button class="btn ghost" data-newlink="${esc(c.email)}" data-wa="${esc(c.whatsapp)}" data-nm="${esc(c.name)}" style="min-height:44px;font-size:.85rem">Novo link de acesso / senha</button><div data-lk>${c.activation_link?linkBox(c.activation_link,c.whatsapp,c.name):''}</div></div>`}).join(''):'<div class="msg" style="color:var(--fg2)">Nenhum cliente ainda.</div>';
   }catch(err){$('cliList').innerHTML='<div class="msg">'+esc(err.message)+'</div>'}
 }
 $('cliForm').addEventListener('submit',async e=>{

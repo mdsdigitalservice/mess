@@ -20,6 +20,8 @@ const PBKDF2_ITERATIONS = 100000; // máximo aceito pelo runtime do Workers
 const PART_SIZE = 16 * 1024 * 1024; // tamanho fixo de cada parte do upload
 const MAX_FILE_BYTES = 400 * 1024 * 1024;
 const MAX_AUTH_BODY_BYTES = 8 * 1024;
+const MAX_CAKTO_BODY_BYTES = 64 * 1024;
+const SITE_ORIGIN = 'https://rogeriomessdj.com.br';
 
 const enc = new TextEncoder();
 
@@ -37,16 +39,16 @@ const json = (data, status = 200, headers = {}) =>
     headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
   });
 
-async function readAuthJson(request) {
+async function readAuthJson(request, maxBytes = MAX_AUTH_BODY_BYTES) {
   const tooLarge = () => json({ error: 'Corpo da requisição muito grande.' }, 413);
-  if (Number(request.headers.get('Content-Length')) > MAX_AUTH_BODY_BYTES) return tooLarge();
+  if (Number(request.headers.get('Content-Length')) > maxBytes) return tooLarge();
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(MAX_AUTH_BODY_BYTES);
+  const bytes = new Uint8Array(maxBytes);
   let length = 0;
   try {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      if (length + chunk.value.byteLength > MAX_AUTH_BODY_BYTES) {
+      if (length + chunk.value.byteLength > maxBytes) {
         await reader.cancel().catch(() => {});
         return tooLarge();
       }
@@ -596,6 +598,11 @@ async function handleUpload(request, env, action, url) {
 /* ───────────── área do cliente ───────────── */
 
 const ACCESS_SLUGS = [...CATEGORIES, 'vip'];
+const ACCESS_NAMES = {
+  house: 'Pack House', flashback: 'Pack FlashBack', sertanejo: 'Pack Sertanejo',
+  vip: 'VIP', 'vip-anual': 'VIP anual',
+};
+const ACTIVE_ACCESS_SQL = 'revoked = 0 AND (expires_at IS NULL OR expires_at > ?)';
 
 function normEmail(v) {
   const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
@@ -611,7 +618,7 @@ async function sha256Hex(text) {
 // Acessos válidos agora. Vencimento e revogação valem em cada requisição.
 async function activeAccess(env, email) {
   const now = Math.floor(Date.now() / 1000);
-  const { results } = await env.DB.prepare('SELECT id, slug, expires_at, created_at FROM access WHERE email = ? AND revoked = 0 AND (expires_at IS NULL OR expires_at > ?)').bind(email, now).all();
+  const { results } = await env.DB.prepare(`SELECT id, slug, expires_at, created_at FROM access WHERE email = ? AND ${ACTIVE_ACCESS_SQL}`).bind(email, now).all();
   return results;
 }
 
@@ -679,6 +686,7 @@ async function handleClientActivate(request, env) {
       WHERE email = (${activeToken}) RETURNING email, session_version`).bind(passHash, hash, now),
     env.DB.prepare(`UPDATE customer_tokens SET used = 1
       WHERE hash = ? AND used = 0 AND expires_at > ? AND email IN (SELECT email FROM customers)`).bind(hash, now),
+    env.DB.prepare('DELETE FROM activation_fallbacks WHERE token_hash = ? AND EXISTS (SELECT 1 FROM customer_tokens WHERE hash = ? AND used = 1)').bind(hash, hash),
   ]);
   if (changed.meta.changes !== 1 || consumed.meta.changes !== 1) return invalidLink();
   const { email, session_version } = changed.results[0];
@@ -705,8 +713,12 @@ async function handleClientMe(request, env, session) {
   const used = rows.length ? (await downloadsToday(env, customer.email)).length : 0;
   const limit = rows.length ? dailyLimit(rows) : 0;
   const cats = [...new Set(tracks.map((t) => t.category))];
-  const packs = rows.map((r) => ({ slug: r.slug, expires_at: r.expires_at }));
-  return json({ name: customer.name, email: customer.email, access: packs, categories: cats.map((c) => ({ id: c, label: SECTION_META[c].short })), tracks, downloads: { used, limit } });
+  const packs = new Map();
+  for (const { slug, expires_at } of rows) {
+    const previous = packs.get(slug);
+    if (previous !== null && (previous === undefined || expires_at === null || expires_at > previous)) packs.set(slug, expires_at);
+  }
+  return json({ name: customer.name, email: customer.email, access: [...packs].map(([slug, expires_at]) => ({ slug, expires_at })), categories: cats.map((c) => ({ id: c, label: SECTION_META[c].short })), tracks, downloads: { used, limit } });
 }
 
 function fileNameFor(title) {
@@ -761,62 +773,394 @@ async function handleClientDownload(request, env, session, id) {
 
 /* ───────────── clientes e acessos (painel) ───────────── */
 
-async function newActivationLink(env, origin, email) {
-  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.batch([
-    env.DB.prepare('UPDATE customer_tokens SET used = 1 WHERE email = ? AND used = 0').bind(email),
-    env.DB.prepare('INSERT INTO customer_tokens (hash, email, expires_at) VALUES (?, ?, ?)')
-      .bind(await sha256Hex(token), email, Math.floor(Date.now() / 1000) + 7 * 86400),
-  ]);
-  return `${origin}/meus-sets/#ativar=${token}`;
+const epochNow = () => Math.floor(Date.now() / 1000);
+const noGuard = { sql: '1', args: [] };
+const normalName = (value) => typeof value === 'string' ? value.trim().slice(0, 120) : '';
+const normalPhone = (value) => typeof value === 'string' ? value.replace(/\D/g, '').slice(0, 15) : '';
+
+function upsertCustomer(env, { email, name, whatsapp, createdAt }, guard = noGuard) {
+  return env.DB.prepare(`INSERT INTO customers (email, name, whatsapp, created_at)
+    SELECT ?, ?, ?, ? WHERE (${guard.sql})
+    ON CONFLICT(email) DO UPDATE SET
+      name = COALESCE(NULLIF(excluded.name, ''), customers.name),
+      whatsapp = COALESCE(NULLIF(excluded.whatsapp, ''), customers.whatsapp)`)
+    .bind(email, name, whatsapp, createdAt, ...guard.args);
 }
 
-async function handleAdminCustomers(request, env, url) {
+function grantAccess(env, { email, slug, plan = null, createdAt, expiresAt, cycle = 0 }, guard = noGuard) {
+  const source = plan ? 'cakto' : 'manual';
+  const matching = 'email = ? AND slug = ? AND source = ? AND cakto_plan IS ? AND revoked = 0';
+  const matchArgs = [email, slug, source, plan];
+  // Em renovações Cakto, carregue no máximo um ciclo ainda pago, sem encurtar um prazo existente.
+  const expiry = cycle ? 'MAX(COALESCE(expires_at, 0), MAX(?, MIN(COALESCE(expires_at, 0), ?)) + ?)' : '?';
+  const expiryArgs = cycle ? [createdAt, expiresAt, cycle] : [expiresAt];
+  return [
+    env.DB.prepare(`UPDATE access SET expires_at = ${expiry}, created_at = CASE WHEN ? THEN MAX(created_at, ?) ELSE created_at END
+      WHERE id = (SELECT id FROM access WHERE ${matching} ORDER BY id LIMIT 1) AND (${guard.sql})`)
+      .bind(...expiryArgs, Number(!!plan && !cycle), createdAt, ...matchArgs, ...guard.args),
+    env.DB.prepare(`INSERT INTO access (email, slug, source, cakto_plan, expires_at, created_at)
+      SELECT ?, ?, ?, ?, ?, ? WHERE (${guard.sql}) AND NOT EXISTS (SELECT 1 FROM access WHERE ${matching})`)
+      .bind(...matchArgs, expiresAt, createdAt, ...guard.args, ...matchArgs),
+  ];
+}
+
+const activationUrl = (token) => `${SITE_ORIGIN}/meus-sets/#ativar=${token}`;
+const activationToken = async (env, nonce) => toHex(await hmac(env.SESSION_SECRET, `activation-link|${nonce}`));
+
+async function prepareActivationLink(env, email, guard) {
+  if (!env.SESSION_SECRET) throw new Error('Sessão do Worker sem configuração');
+  const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const token = await activationToken(env, nonce);
+  const hash = await sha256Hex(token);
+  const expiresAt = epochNow() + 7 * 86400;
+  return {
+    link: activationUrl(token), hash,
+    statements: [
+      env.DB.prepare(`UPDATE customer_tokens SET used = 1 WHERE email = ? AND used = 0 AND (${guard.sql})`).bind(email, ...guard.args),
+      env.DB.prepare(`INSERT INTO customer_tokens (hash, email, expires_at) SELECT ?, ?, ? WHERE (${guard.sql})`)
+        .bind(hash, email, expiresAt, ...guard.args),
+      env.DB.prepare(`INSERT INTO activation_fallbacks (email, token_hash, nonce) SELECT ?, ?, ? WHERE (${guard.sql})
+        ON CONFLICT(email) DO UPDATE SET token_hash = excluded.token_hash, nonce = excluded.nonce`)
+        .bind(email, hash, nonce, ...guard.args),
+    ],
+  };
+}
+
+async function newActivationLink(env, email, guard = noGuard) {
+  const prepared = await prepareActivationLink(env, email, guard);
+  const [, token] = await env.DB.batch(prepared.statements);
+  return token.meta.changes === 1 ? prepared : null;
+}
+
+async function sendEmail(env, { to, subject, html, text }) {
+  if (!env.RESEND_API_KEY) return { skipped: true };
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.MAIL_FROM || 'Rogério Mess <acesso@rogeriomessdj.com.br>',
+        to: [to], subject, html, text, ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}),
+      }),
+      signal: AbortSignal.timeout(4000),
+      redirect: 'error',
+    });
+    await response.body?.cancel().catch(() => {});
+    return response.ok ? { sent: true } : { failed: true };
+  } catch {
+    return { failed: true };
+  }
+}
+
+async function sendActivation(env, email, { link, hash }, slugs) {
+  const access = [...new Set(slugs.map((slug) => ACCESS_NAMES[slug]).filter(Boolean))].join(', ');
+  const summary = access ? `Seu acesso em Meus Sets: ${access}.` : 'Use este link para acessar Meus Sets.';
+  const terms = `${SITE_ORIGIN}/termos/`;
+  const note = `O link vale 7 dias e só pode ser usado uma vez. Você pode baixar até ${DAILY_LIMIT_FIRST_WEEK} sets por dia na primeira semana e até ${DAILY_LIMIT} por dia depois.`;
+  const result = await sendEmail(env, {
+    to: email, subject: 'Seu link de acesso a Meus Sets',
+    text: `${summary}\n\nCriar minha senha: ${link}\n\n${note}\nTermos e uso justo: ${terms}`,
+    html: `<div lang="pt-BR" style="background:#121214;color:#fff;padding:24px;font:16px/1.5 Arial,sans-serif">
+      <h1>Meus Sets</h1><p>${escHtml(summary)}</p>
+      <p><a style="display:inline-block;background:#b51c21;color:#fff;padding:12px 20px;border-radius:8px" href="${escHtml(link)}">Criar minha senha</a></p>
+      <p>${escHtml(note)}</p><p><a style="color:#fff" href="${terms}">Termos e uso justo</a></p></div>`,
+  });
+  if (!result.sent) return result.skipped ? 'skipped' : 'failed';
+  await env.DB.prepare('DELETE FROM activation_fallbacks WHERE token_hash = ?').bind(hash).run();
+  return 'sent';
+}
+
+async function handleForgot(request, env, ctx, url) {
+  const message = 'Se este e-mail tiver acesso, enviamos um link.';
+  const origin = request.headers.get('Origin');
+  if (!origin || origin === url.origin) {
+    const body = await readAuthJson(request);
+    const email = normEmail(body?.email);
+    if (email) ctx.waitUntil((async () => {
+      if (!(await reserveAttempt(env, `f:ip:${requestIP(request)}`, 5, `f:account:${email}`))) return;
+      if (!env.RESEND_API_KEY) return;
+      const rows = await activeAccess(env, email);
+      if (!rows.length) return;
+      const guard = {
+        sql: `EXISTS (SELECT 1 FROM customers WHERE email = ?)
+          AND EXISTS (SELECT 1 FROM access WHERE email = ? AND ${ACTIVE_ACCESS_SQL})`,
+        args: [email, email, epochNow()],
+      };
+      const activation = await newActivationLink(env, email, guard);
+      if (activation) await sendActivation(env, email, activation, rows.map((row) => row.slug));
+    })().catch(() => console.warn('Falha ao processar recuperação de acesso.')));
+  }
+  return json({ message });
+}
+
+async function handleAdminCustomers(request, env) {
   if (request.method === 'GET') {
-    const { results: cs } = await env.DB.prepare('SELECT email, name, whatsapp, pass_hash IS NOT NULL AS has_password, created_at FROM customers ORDER BY created_at DESC').all();
-    const { results: acc } = await env.DB.prepare('SELECT id, email, slug, source, expires_at, revoked FROM access ORDER BY id DESC').all();
-    return json({ customers: cs.map((c) => ({ ...c, access: acc.filter((a) => a.email === c.email) })) });
+    const [{ results: cs }, { results: acc }, { results: fallback }] = await env.DB.batch([
+      env.DB.prepare('SELECT email, name, whatsapp, pass_hash IS NOT NULL AS has_password, created_at FROM customers ORDER BY created_at DESC'),
+      env.DB.prepare('SELECT id, email, slug, source, cakto_plan, expires_at, revoked FROM access ORDER BY id DESC'),
+      env.DB.prepare(`SELECT f.email, f.nonce, t.hash FROM activation_fallbacks f
+        JOIN customer_tokens t ON t.hash = f.token_hash WHERE t.used = 0 AND t.expires_at > ?`).bind(epochNow()),
+    ]);
+    const links = new Map();
+    if (env.SESSION_SECRET) {
+      for (const { email, nonce, hash } of fallback) {
+        const token = await activationToken(env, nonce);
+        if (await sha256Hex(token) === hash) links.set(email, activationUrl(token));
+      }
+    }
+    return json({ customers: cs.map((c) => ({ ...c, activation_link: links.get(c.email), access: acc.filter((a) => a.email === c.email) })) });
   }
   if (request.method === 'POST') {
     const b = await request.json().catch(() => null);
     const email = normEmail(b && b.email);
     if (!email) return json({ error: 'E-mail inválido.' }, 400);
-    const name = String((b && b.name) || '').trim().slice(0, 120);
-    const whatsapp = String((b && b.whatsapp) || '').replace(/\D/g, '').slice(0, 15);
+    const name = normalName(b?.name);
+    const whatsapp = normalPhone(b?.whatsapp);
     const slugs = Array.isArray(b && b.slugs) ? [...new Set(b.slugs.filter((x) => ACCESS_SLUGS.includes(x)))] : [];
     const days = b?.vip_days;
     if (slugs.includes('vip') && (!Number.isInteger(days) || days < 0 || days > 3650)) {
       return json({ error: 'Duração do VIP inválida.' }, 400);
     }
-    const now = Math.floor(Date.now() / 1000);
-    await env.DB.prepare('INSERT INTO customers (email, name, whatsapp, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name = CASE WHEN excluded.name != \'\' THEN excluded.name ELSE customers.name END, whatsapp = CASE WHEN excluded.whatsapp != \'\' THEN excluded.whatsapp ELSE customers.whatsapp END')
-      .bind(email, name, whatsapp, now).run();
-    for (const slug of slugs) {
-      const exp = slug === 'vip' && days > 0 ? now + days * 86400 : null;
-      // Reconcede: um acesso ativo do mesmo tipo é renovado em vez de duplicado.
-      const cur = await env.DB.prepare('SELECT id FROM access WHERE email = ? AND slug = ? AND revoked = 0').bind(email, slug).first();
-      if (cur) await env.DB.prepare('UPDATE access SET expires_at = ? WHERE id = ?').bind(exp, cur.id).run();
-      else await env.DB.prepare('INSERT INTO access (email, slug, source, expires_at, created_at) VALUES (?, ?, \'manual\', ?, ?)').bind(email, slug, exp, now).run();
-    }
+    const now = epochNow();
+    await env.DB.batch([
+      upsertCustomer(env, { email, name, whatsapp, createdAt: now }),
+      ...slugs.flatMap((slug) => grantAccess(env, {
+        email, slug, createdAt: now, expiresAt: slug === 'vip' && days > 0 ? now + days * 86400 : null,
+      })),
+    ]);
     const c = await env.DB.prepare('SELECT pass_hash IS NOT NULL AS has_password FROM customers WHERE email = ?').bind(email).first();
-    const link = c.has_password ? '' : await newActivationLink(env, url.origin, email);
-    return json({ ok: true, email, has_password: !!c.has_password, link });
+    if (c.has_password) {
+      if (slugs.length) {
+        const summary = `Seu acesso em Meus Sets: ${slugs.map((slug) => ACCESS_NAMES[slug]).join(', ')}.`;
+        await sendEmail(env, {
+          to: email, subject: 'Acesso atualizado em Meus Sets',
+          text: `${summary}\nAcesse ${SITE_ORIGIN}/meus-sets/ com a sua senha.`,
+          html: `<p>${escHtml(summary)}</p><p><a href="${SITE_ORIGIN}/meus-sets/">Entrar em Meus Sets</a></p>`,
+        });
+      }
+      return json({ ok: true, email, has_password: true, link: '' });
+    }
+    const activation = await newActivationLink(env, email, {
+      sql: 'EXISTS (SELECT 1 FROM customers WHERE email = ? AND pass_hash IS NULL)', args: [email],
+    });
+    if (!activation) return json({ ok: true, email, has_password: true, link: '' });
+    await sendActivation(env, email, activation, slugs);
+    return json({ ok: true, email, has_password: false, link: activation.link });
   }
   return json({ error: 'Método não permitido' }, 405);
 }
 
-async function handleAdminCustomerLink(request, env, url) {
+async function handleAdminCustomerLink(request, env) {
   const b = await request.json().catch(() => null);
   const email = normEmail(b && b.email);
   const c = email && await env.DB.prepare('SELECT email FROM customers WHERE email = ?').bind(email).first();
   if (!c) return json({ error: 'Cliente não encontrado.' }, 404);
-  return json({ link: await newActivationLink(env, url.origin, email) });
+  const activation = await newActivationLink(env, email);
+  const rows = await activeAccess(env, email);
+  await sendActivation(env, email, activation, rows.map((row) => row.slug));
+  return json({ link: activation.link });
 }
 
 async function handleAdminRevoke(request, env, id) {
   if (request.method !== 'DELETE') return json({ error: 'Método não permitido' }, 405);
   const r = await env.DB.prepare('UPDATE access SET revoked = 1 WHERE id = ?').bind(id).run();
   return r.meta.changes ? json({ ok: true }) : json({ error: 'Acesso não encontrado.' }, 404);
+}
+
+/* ───────────── pagamentos Cakto ───────────── */
+
+const CAKTO_GRANTS = ['purchase_approved', 'subscription_created', 'subscription_renewed'];
+const CAKTO_REVERSALS = ['refund', 'chargeback'];
+const CAKTO_DAYS = { vip: 32, 'vip-anual': 366 };
+const caktoText = (value) => typeof value === 'string' ? value.trim().slice(0, 180) : '';
+const caktoDate = (value) => typeof value === 'string' ? Date.parse(value) : NaN;
+const caktoRef = (value) => {
+  const ref = typeof value === 'string' ? value.trim() : '';
+  return ref.length <= 180 && /^[a-z0-9_-]+$/i.test(ref) ? ref : '';
+};
+const caktoName = (value) => caktoText(value).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function checkoutRef(value) {
+  try {
+    const url = new URL(value);
+    return url.hostname === 'pay.cakto.com.br' ? caktoRef(url.pathname.split('/')[1]) : '';
+  } catch {
+    return '';
+  }
+}
+
+function caktoPlan(data, products) {
+  const match = (fields) => {
+    for (const field of fields) {
+      const id = caktoRef(field).toLowerCase();
+      const found = products.find((p) => p.ref === id || p.ref.split('_')[0] === id);
+      if (found) return found.slug;
+    }
+    return '';
+  };
+  const offer = match([data.offer?.id, data.offer?.short_id, checkoutRef(data.offer?.url), data.offer?.name]);
+  if (offer) return offer;
+  const checkout = match([checkoutRef(data.checkoutUrl), data.checkout]);
+  if (checkout) return checkout;
+  const name = `${caktoName(data.offer?.name)} ${caktoName(data.product?.name)}`;
+  const product = match([data.product?.id, data.product?.short_id, checkoutRef(data.product?.url), data.product?.name]);
+  if (/\bvip\b/.test(name) && /\banual\b/.test(name) && (!product || product === 'vip')) return 'vip-anual';
+  return product || [...CATEGORIES, 'vip'].find((slug) => name.includes(slug)) || '';
+}
+
+function recordCaktoEvent(env, fields, result) {
+  const { orderId, event, email, product, plan, receivedAt, summary } = fields;
+  return env.DB.prepare(`INSERT INTO cakto_events (order_id, event_type, email, product, slug, result, received_at, summary)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(order_id, event_type) DO NOTHING`)
+    .bind(orderId, event, email || null, product || null, plan || null, result, receivedAt, summary);
+}
+
+function caktoDecision(env, fields, claim) {
+  const { orderId, event } = fields;
+  const key = 'order_id = ? AND event_type = ? AND result = ?';
+  return {
+    guard: { sql: `EXISTS (SELECT 1 FROM cakto_events WHERE ${key})`, args: [orderId, event, claim] },
+    finish: (result, mailStatus = null) => env.DB.prepare(`UPDATE cakto_events SET result = ?, mail_status = ? WHERE ${key}`)
+      .bind(result, mailStatus, orderId, event, claim),
+    skipIf: (result, previous) => env.DB.prepare(`UPDATE cakto_events SET result = ? WHERE ${key}
+      AND EXISTS (SELECT 1 FROM cakto_events WHERE order_id = ? AND result = ?)`).bind(result, orderId, event, claim, orderId, previous),
+  };
+}
+
+async function grantCaktoAccess(env, fields, data) {
+  const { email, plan, receivedAt } = fields;
+  const paidAt = Math.floor(caktoDate(data.paidAt ?? data.createdAt) / 1000);
+  if (!Number.isSafeInteger(paidAt) || paidAt <= 0 || paidAt > receivedAt + 300) {
+    await recordCaktoEvent(env, fields, 'invalid_purchase_date').run();
+    return false;
+  }
+  if (data.status && data.status !== 'paid') {
+    await recordCaktoEvent(env, fields, 'unpaid_order').run();
+    return false;
+  }
+  const cycle = (CAKTO_DAYS[plan] || 0) * 86400;
+  const slug = cycle ? 'vip' : plan;
+  const claim = crypto.randomUUID();
+  const { guard, finish, skipIf } = caktoDecision(env, fields, claim);
+  // Cakto pode emitir compra aprovada e assinatura criada para a mesma cobrança.
+  const results = await env.DB.batch([
+    recordCaktoEvent(env, fields, claim),
+    skipIf('reversed_payment', 'reversed'),
+    skipIf('duplicate_payment', 'granted'),
+    upsertCustomer(env, {
+      email, name: normalName(data.customer?.name), whatsapp: normalPhone(data.customer?.phone), createdAt: paidAt,
+    }, guard),
+    ...grantAccess(env, { email, slug, plan, createdAt: paidAt, expiresAt: cycle ? paidAt + cycle : null, cycle }, guard),
+    finish('granted', 'pending'),
+  ]);
+  return results.at(-1).meta.changes === 1;
+}
+
+async function reverseCaktoAccess(env, fields) {
+  const { email, plan, orderId, receivedAt } = fields;
+  const claim = crypto.randomUUID();
+  const { guard, finish, skipIf } = caktoDecision(env, fields, claim);
+  const samePlan = "source = 'cakto' AND cakto_plan IS ?";
+  const paidOrder = "EXISTS (SELECT 1 FROM cakto_events WHERE order_id = ? AND email = ? AND slug = ? AND result = 'granted')";
+  await env.DB.batch([
+    recordCaktoEvent(env, fields, claim),
+    skipIf('duplicate_reversal', 'reversed'),
+    env.DB.prepare(`UPDATE customers SET session_version = session_version + 1
+      WHERE email = ? AND (${guard.sql}) AND ${paidOrder}
+      AND EXISTS (SELECT 1 FROM access WHERE email = ? AND ${samePlan} AND ${ACTIVE_ACCESS_SQL})
+      AND NOT EXISTS (SELECT 1 FROM access WHERE email = ? AND NOT (${samePlan}) AND ${ACTIVE_ACCESS_SQL})`)
+      .bind(email, ...guard.args, orderId, email, plan, email, plan, receivedAt, email, plan, receivedAt),
+    env.DB.prepare(`UPDATE access SET revoked = 1
+      WHERE email = ? AND ${samePlan} AND revoked = 0 AND (${guard.sql}) AND ${paidOrder}`)
+      .bind(email, plan, ...guard.args, orderId, email, plan),
+    env.DB.prepare(`UPDATE customer_tokens SET used = 1 WHERE email = ? AND used = 0 AND (${guard.sql}) AND ${paidOrder}
+      AND NOT EXISTS (SELECT 1 FROM access WHERE email = ? AND ${ACTIVE_ACCESS_SQL})`)
+      .bind(email, ...guard.args, orderId, email, plan, email, receivedAt),
+    finish('reversed'),
+  ]);
+}
+
+async function deliverCaktoActivation(env, fields) {
+  const { email, plan, orderId, event } = fields;
+  let status = 'activation_failed';
+  try {
+    const guard = {
+      sql: `EXISTS (SELECT 1 FROM customers WHERE email = ? AND pass_hash IS NULL)
+        AND EXISTS (SELECT 1 FROM access WHERE email = ? AND source = 'cakto' AND cakto_plan = ? AND ${ACTIVE_ACCESS_SQL})`,
+      args: [email, email, plan, epochNow()],
+    };
+    const activation = await newActivationLink(env, email, guard);
+    status = activation ? await sendActivation(env, email, activation, [plan]) : 'not_needed';
+  } catch {
+    console.warn('Falha ao preparar o e-mail de acesso da Cakto.');
+  }
+  await env.DB.prepare('UPDATE cakto_events SET mail_status = ? WHERE order_id = ? AND event_type = ?')
+    .bind(status, orderId, event).run();
+}
+
+async function processCaktoEvent(env, ctx, event, item, productList) {
+  const data = item && typeof item === 'object' && !Array.isArray(item) ? item : {};
+  const receivedAt = epochNow();
+  const id = caktoRef(data.id) || caktoRef(data.refId);
+  const summary = JSON.stringify({
+    refId: caktoRef(data.refId),
+    status: caktoRef(data.status),
+    productRef: caktoRef(data.product?.short_id) || caktoRef(data.product?.id),
+    offerRef: caktoRef(data.offer?.id),
+    amount: typeof data.amount === 'number' && Number.isFinite(data.amount) ? data.amount : null,
+    currency: caktoRef(data.currency), createdAt: caktoDate(data.createdAt),
+  });
+  const email = normEmail(data.customer?.email || data.customerEmail);
+  const product = caktoText(data.product?.name) || caktoText(data.offer?.name);
+  const fields = {
+    orderId: id || `no-order:${await sha256Hex(JSON.stringify([summary, email, product]))}`,
+    event, receivedAt, summary, email, product, plan: '',
+  };
+  try {
+    const products = await productList;
+    if (!products) throw new Error('Mapeamento Cakto indisponível');
+    fields.plan = caktoPlan(data, products.results);
+    const reversal = CAKTO_REVERSALS.includes(event);
+    if (reversal && id) {
+      const prior = await env.DB.prepare("SELECT email, slug FROM cakto_events WHERE order_id = ? AND result = 'granted' LIMIT 1").bind(id).first();
+      if (prior) {
+        fields.email = prior.email;
+        fields.plan = prior.slug;
+      }
+    }
+    if (!reversal && !CAKTO_GRANTS.includes(event)) {
+      await recordCaktoEvent(env, fields, 'recorded').run();
+    } else if (!id || !fields.email || !fields.plan) {
+      const result = !id ? 'missing_order' : !fields.email ? 'missing_email' : 'unknown_product';
+      await recordCaktoEvent(env, fields, result).run();
+    } else if (reversal) {
+      await reverseCaktoAccess(env, fields);
+    } else if (await grantCaktoAccess(env, fields, data)) {
+      ctx.waitUntil(deliverCaktoActivation(env, fields).catch(() => console.warn('Falha ao registrar o envio de acesso da Cakto.')));
+    }
+  } catch {
+    try { await recordCaktoEvent(env, fields, 'processing_failed').run(); }
+    catch { console.warn('Falha ao gravar evento da Cakto.'); }
+  }
+}
+
+async function handleCakto(request, env, ctx) {
+  const body = await readAuthJson(request, MAX_CAKTO_BODY_BYTES);
+  if (body instanceof Response) return body;
+  const secret = env.CAKTO_WEBHOOK_SECRET;
+  const received = body?.secret;
+  if (secret && typeof received === 'string') {
+    const [expected, supplied] = await Promise.all([secret, received].map((value) => crypto.subtle.digest('SHA-256', enc.encode(value))));
+    if (crypto.subtle.timingSafeEqual(expected, supplied)) {
+      const event = caktoRef(body.event) || 'unknown';
+      const items = Array.isArray(body.data) && body.data.length ? body.data : [body.data];
+      const productList = env.DB.prepare('SELECT LOWER(ref) AS ref, slug FROM cakto_products').all().catch(() => null);
+      for (const item of items) await processCaktoEvent(env, ctx, event, item, productList);
+      return json({ ok: true });
+    }
+  }
+  await reserveAttempt(env, `cakto:${requestIP(request)}`, 8).catch(() => {});
+  return json({ error: 'Não autorizado' }, 401);
 }
 
 /* ───────────── home com resumo dos sets no HTML (para buscadores) ───────────── */
@@ -849,7 +1193,7 @@ async function handleHome(request, env) {
 /* ───────────── roteador ───────────── */
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
@@ -867,6 +1211,9 @@ export default {
 
     if (path === '/' && (method === 'GET' || method === 'HEAD')) return handleHome(request, env);
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    if (path === '/api/webhook/cakto' && method === 'POST') return handleCakto(request, env, ctx);
+    if (path === '/api/cliente/esqueci' && method === 'POST') return handleForgot(request, env, ctx, url);
 
     // Mudanças de estado só com Origin igual ao do painel (defesa contra CSRF).
     if (method !== 'GET' && method !== 'HEAD') {
@@ -906,8 +1253,8 @@ export default {
     if (path === '/api/tracks/bulk' && method === 'POST') return handleBulk(request, env);
     if (path === '/api/media-status' && method === 'GET') return handleMediaStatus(env);
     if (path === '/api/export' && method === 'GET') return handleExport(env);
-    if (path === '/api/admin/customers') return handleAdminCustomers(request, env, url);
-    if (path === '/api/admin/customers/link' && method === 'POST') return handleAdminCustomerLink(request, env, url);
+    if (path === '/api/admin/customers') return handleAdminCustomers(request, env);
+    if (path === '/api/admin/customers/link' && method === 'POST') return handleAdminCustomerLink(request, env);
     const rv = path.match(/^\/api\/admin\/access\/(\d+)$/);
     if (rv) return handleAdminRevoke(request, env, Number(rv[1]));
     if (path === '/api/admin/packs') return handleAdminPacks(request, env, null);

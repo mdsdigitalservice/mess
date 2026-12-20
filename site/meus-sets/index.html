@@ -30,6 +30,9 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
 .alt p{font-size:13px;color:var(--fg2);margin-bottom:8px;line-height:1.4}
 .btn2{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;text-align:center;transition:transform .12s,border-color .12s}
 .btn2:active{transform:scale(.98)}
+#fForgot .btn2{width:100%;background:var(--bg3);cursor:pointer}
+#fForgot .btn2:disabled{opacity:.5}
+#mForgot{color:var(--fg2)}
 @media (hover:hover) and (pointer:fine){.btn2:hover{border-color:var(--fg3)}}
 .msg{margin-top:12px;font-size:13px;color:#ff8a8e;min-height:18px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
@@ -71,7 +74,12 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
         <button class="btn" id="bLogin">Entrar</button><div class="msg" id="mLogin" role="alert"></div>
       </form>
       <div class="alt">
-        <p>Primeiro acesso depois da compra, ou esqueceu a senha?</p>
+        <form id="fForgot">
+          <p>Primeiro acesso ou esqueci a senha</p>
+          <div class="field"><label class="f" for="fe">E-mail da compra</label><input class="in" id="fe" type="email" inputmode="email" autocomplete="email" autocapitalize="none" enterkeyhint="send" maxlength="180" required></div>
+          <button type="submit" class="btn2" id="bForgot">Enviar link por e-mail</button>
+          <div class="msg" id="mForgot" role="status"></div>
+        </form>
         <a class="btn2" href="https://api.whatsapp.com/send?phone=5565996226120&text=Ol%C3%A1!%20Preciso%20de%20ajuda%20para%20acessar%20Meus%20Sets." target="_blank" rel="noopener">Pedir meu link de acesso pelo WhatsApp</a>
         <p style="margin-top:16px">Ainda não tem acesso?</p>
         <a class="btn2" href="/packs/">Ver os packs e o VIP</a>
@@ -164,6 +172,14 @@ $('seek').addEventListener('input',()=>{if(au.duration)au.currentTime=$('seek').
 $('fLogin').addEventListener('submit',async e=>{e.preventDefault();$('mLogin').textContent='';$('bLogin').disabled=true;
   try{await api('/api/cliente/login',{method:'POST',body:JSON.stringify({email:$('le').value,password:$('lp').value})});$('lp').value='';await boot()}
   catch(err){$('mLogin').textContent=err.message}$('bLogin').disabled=false});
+$('fForgot').addEventListener('submit',async e=>{
+  e.preventDefault();$('mForgot').textContent='';$('bForgot').disabled=true;
+  try{
+    const r=await api('/api/cliente/esqueci',{method:'POST',body:JSON.stringify({email:$('fe').value})});
+    $('mForgot').textContent=r.message;
+  }catch{$('mForgot').textContent='Não foi possível enviar a solicitação. Tente novamente ou use o WhatsApp.'}
+  finally{$('bForgot').disabled=false}
+});
 $('fAct').addEventListener('submit',async e=>{e.preventDefault();$('mAct').textContent='';$('bAct').disabled=true;
   try{const t=location.hash.match(/ativar=([a-f0-9]+)/)[1];await api('/api/cliente/ativar',{method:'POST',body:JSON.stringify({token:t,password:$('ap').value})});history.replaceState(null,'',location.pathname);await boot()}
   catch(err){$('mAct').textContent=err.message}$('bAct').disabled=false});
