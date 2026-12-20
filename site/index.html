@@ -1025,7 +1025,7 @@ footer{
     </div>
     <div class="pk-wrap reveal reveal-d2">
       <h3 class="pk-title">Leve os sets completos</h3>
-      <p class="pk-sub">Um pack por categoria, com todos os sets e os novos que chegarem. Ou o VIP, com tudo.</p>
+      <p class="pk-sub">Um pack por categoria com os sets de hoje, para baixar e guardar. Ou o VIP, com tudo e com todos os sets novos.</p>
       <div class="pk-grid">
       <a class="pk-card" href="/packs/#house" data-pk="house">
         <span class="pk-tag">HOUSE</span>
@@ -1403,12 +1403,18 @@ window.addEventListener('resize', markActiveRow, { passive: true });
 
 /* ── cards dos packs: contagem e preço vindos da API ── */
 fetch('/api/packs').then(r=>r.json()).then(d=>{
-  (d.packs||[]).forEach(p=>{
+  const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const vips=(d.packs||[]).filter(p=>p.kind==='vip');
+  (d.packs||[]).filter(p=>p.kind!=='vip').forEach(p=>{
     const c=document.querySelector('.pk-card[data-pk="'+p.slug+'"]');if(!c)return;
-    const price=p.price_cents>0?(p.price_cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+(p.period==='month'?' /mês':p.period==='year'?' /ano':''):'';
-    const n=p.count.toLocaleString('pt-BR')+(p.count===1?' set':' sets');
-    c.querySelector('[data-meta]').textContent=p.kind==='vip'?n+' no total e atualizando com muito mais':[n,price].filter(Boolean).join(' · ');
+    c.querySelector('[data-meta]').textContent=[p.count.toLocaleString('pt-BR')+(p.count===1?' set':' sets'),p.price_cents>0?brl(p.price_cents):''].filter(Boolean).join(' · ');
   });
+  const c=document.querySelector('.pk-card[data-pk="vip"]');
+  if(c&&vips.length){
+    const total=vips[0].count;
+    const prices=vips.filter(p=>p.price_cents>0).map(p=>brl(p.price_cents)+(p.period==='month'?'/mês':p.period==='year'?'/ano':''));
+    c.querySelector('[data-meta]').textContent=total.toLocaleString('pt-BR')+(total===1?' set':' sets')+' no total e atualizando com muito mais'+(prices.length?' · '+prices.join(' ou '):'');
+  }
 }).catch(()=>{});
 </script>
 </body>

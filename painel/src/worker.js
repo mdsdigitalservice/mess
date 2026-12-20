@@ -532,13 +532,36 @@ async function tooManyAttempts(env, request, tag) {
 }
 const noteAttempt = (env, ip) => env.DB.prepare('INSERT INTO login_attempts (ip, ts) VALUES (?, ?)').bind(ip, Math.floor(Date.now() / 1000)).run();
 
-// Categorias liberadas para um e-mail agora (VIP = todas). Vencimento e revogação valem em cada requisição.
+// Acessos válidos agora. Vencimento e revogação valem em cada requisição.
 async function activeAccess(env, email) {
   const now = Math.floor(Date.now() / 1000);
-  const { results } = await env.DB.prepare('SELECT id, slug, expires_at FROM access WHERE email = ? AND revoked = 0 AND (expires_at IS NULL OR expires_at > ?)').bind(email, now).all();
+  const { results } = await env.DB.prepare('SELECT id, slug, expires_at, created_at FROM access WHERE email = ? AND revoked = 0 AND (expires_at IS NULL OR expires_at > ?)').bind(email, now).all();
   return results;
 }
-const allowedCategories = (rows) => (rows.some((r) => r.slug === 'vip') ? CATEGORIES : CATEGORIES.filter((c) => rows.some((r) => r.slug === c)));
+
+const toSec = (d) => Date.parse(String(d).replace(' ', 'T') + 'Z') / 1000;
+
+// Opção A: VIP vê tudo (inclusive sets novos); pack vê só os sets que já existiam na data da compra.
+function accessRules(rows) {
+  const vip = rows.some((r) => r.slug === 'vip');
+  const cutoff = {};
+  for (const r of rows) if (CATEGORIES.includes(r.slug)) cutoff[r.slug] = Math.max(cutoff[r.slug] || 0, r.created_at);
+  return { vip, cutoff, cats: vip ? CATEGORIES : CATEGORIES.filter((c) => c in cutoff) };
+}
+const canGet = (rules, t) => rules.vip || (t.category in rules.cutoff && toSec(t.created_at) <= rules.cutoff[t.category] + 60);
+
+// Uso justo: nos primeiros 7 dias (prazo de arrependimento) o limite é menor.
+const DAILY_LIMIT_FIRST_WEEK = 10;
+const DAILY_LIMIT = 30;
+function dailyLimit(rows) {
+  const first = Math.min(...rows.map((r) => r.created_at));
+  return Date.now() / 1000 - first < 7 * 86400 ? DAILY_LIMIT_FIRST_WEEK : DAILY_LIMIT;
+}
+async function downloadsToday(env, email) {
+  const since = Math.floor(Date.now() / 1000) - 86400;
+  const { results } = await env.DB.prepare('SELECT DISTINCT track_id FROM download_log WHERE email = ? AND ts > ?').bind(email, since).all();
+  return results.map((r) => r.track_id);
+}
 
 async function clientCookieFor(env, email) {
   return sessionCookie(await signToken(env, { sub: email, aud: 'cliente' }, CLIENT_SESSION_SECONDS), CLIENT_SESSION_SECONDS, CLIENT_COOKIE);
@@ -581,22 +604,23 @@ async function handleClientMe(request, env, session) {
   const customer = await env.DB.prepare('SELECT email, name FROM customers WHERE email = ?').bind(session.sub).first();
   if (!customer) return json({ error: 'Não autenticado' }, 401);
   const rows = await activeAccess(env, customer.email);
-  const cats = allowedCategories(rows);
+  const rules = accessRules(rows);
   let tracks = [];
-  if (cats.length) {
-    const ph = cats.map(() => '?').join(',');
-    const { results } = await env.DB.prepare(`SELECT id, title, file, category, bpm, duration, created_at FROM tracks WHERE active = 1 AND file IS NOT NULL AND category IN (${ph}) ORDER BY position ASC, id DESC`).bind(...cats).all();
+  if (rows.length) {
+    const { results } = await env.DB.prepare('SELECT id, title, file, category, bpm, duration, created_at FROM tracks WHERE active = 1 AND file IS NOT NULL ORDER BY position ASC, id DESC').all();
     const first = await env.DB.prepare('SELECT MIN(created_at) AS d FROM tracks').first();
-    const toSec = (d) => Date.parse(String(d).replace(' ', 'T') + 'Z') / 1000;
     const recent = Math.max(Date.now() / 1000 - 14 * 86400, toSec(first.d) + 86400); // ignora a carga inicial
-    tracks = await Promise.all(results.map(async (t) => ({
+    tracks = await Promise.all(results.filter((t) => canGet(rules, t)).map(async (t) => ({
       id: t.id, title: t.title, category: t.category, bpm: t.bpm, duration: t.duration || '',
       isNew: toSec(t.created_at) > recent,
       src: await signedMediaUrl(env, origin, t.file),
     })));
   }
+  const used = rows.length ? (await downloadsToday(env, customer.email)).length : 0;
+  const limit = rows.length ? dailyLimit(rows) : 0;
+  const cats = [...new Set(tracks.map((t) => t.category))];
   const packs = rows.map((r) => ({ slug: r.slug, expires_at: r.expires_at }));
-  return json({ name: customer.name, email: customer.email, access: packs, categories: cats.map((c) => ({ id: c, label: SECTION_META[c].short })), tracks });
+  return json({ name: customer.name, email: customer.email, access: packs, categories: cats.map((c) => ({ id: c, label: SECTION_META[c].short })), tracks, downloads: { used, limit } });
 }
 
 function fileNameFor(title) {
@@ -605,10 +629,20 @@ function fileNameFor(title) {
 
 async function handleClientDownload(request, env, session, id) {
   const rows = await activeAccess(env, session.sub);
-  const cats = allowedCategories(rows);
-  const t = await env.DB.prepare('SELECT id, title, file, category FROM tracks WHERE id = ? AND active = 1 AND file IS NOT NULL').bind(id).first();
+  if (!rows.length) return json({ error: 'Seu acesso não está ativo.' }, 403);
+  const t = await env.DB.prepare('SELECT id, title, file, category, created_at FROM tracks WHERE id = ? AND active = 1 AND file IS NOT NULL').bind(id).first();
   if (!t) return json({ error: 'Faixa não encontrada.' }, 404);
-  if (!cats.includes(t.category)) return json({ error: 'Seu acesso não inclui esta categoria.' }, 403);
+  if (!canGet(accessRules(rows), t)) return json({ error: 'Este set não está incluído no seu acesso. Ele faz parte do Acesso VIP.' }, 403);
+
+  // Conta 1 download por set a cada 24h (retomar ou baixar de novo o mesmo set não gasta o limite).
+  const range = request.headers.get('Range') || '';
+  const today = await downloadsToday(env, session.sub);
+  if (!today.includes(t.id)) {
+    if (range && !/^bytes=0-/.test(range)) return json({ error: 'Inicie o download novamente.' }, 403);
+    const limit = dailyLimit(rows);
+    if (today.length >= limit) return json({ error: `Você atingiu o limite de ${limit} downloads em 24 horas. Volte amanhã para baixar mais.` }, 429);
+    await env.DB.prepare('INSERT INTO download_log (email, track_id, ts) VALUES (?, ?, ?)').bind(session.sub, t.id, Math.floor(Date.now() / 1000)).run();
+  }
   const name = fileNameFor(t.title);
   const disp = `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
   return serveObject(request, env, t.file, { attachment: disp });
@@ -751,7 +785,7 @@ export default {
     const rv = path.match(/^\/api\/admin\/access\/(\d+)$/);
     if (rv) return handleAdminRevoke(request, env, Number(rv[1]));
     if (path === '/api/admin/packs') return handleAdminPacks(request, env, null);
-    const ap = path.match(/^\/api\/admin\/packs\/([a-z]+)$/);
+    const ap = path.match(/^\/api\/admin\/packs\/([a-z-]+)$/);
     if (ap) return handleAdminPacks(request, env, ap[1]);
     if (path === '/api/tracks') return handleTracks(request, env, null);
     const t = path.match(/^\/api\/tracks\/(\d+)$/);
