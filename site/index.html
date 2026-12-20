@@ -977,8 +977,8 @@ footer{
       <div class="tlist" id="tlist"></div>
     </div>
     <div style="display:flex;justify-content:center;width:100%;margin-top:28px">
-      <a href="https://drive.google.com/drive/folders/1RA_0TKev4bz6hrqDTHmG8GLW4o8wt-Gs" target="_blank" rel="noopener" class="svc-cta reveal reveal-d2">
-        Para ver mais, clique aqui
+      <a href="/packs/" id="packCta" class="svc-cta reveal reveal-d2">
+        Levar o pack
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </a>
     </div>
@@ -1162,6 +1162,8 @@ function selectSection(i, fromClick){
   if(sec.tracks && sec.tracks.length > 0 && !playing){
     loadTrack(sec.tracks[0], false);
   }
+  const pc=document.getElementById('packCta');
+  if(pc){pc.href='/packs/#'+sec.id;pc.firstChild.textContent='Levar o pack '+(sec.short||sec.label);}
   markActiveRow();
   if(fromClick){
     const pw = document.getElementById('playerWrap');
