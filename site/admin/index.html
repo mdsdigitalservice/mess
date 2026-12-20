@@ -193,6 +193,13 @@ button.pill:active{background:var(--bg3)}
       </div>
     </section>
 
+    <!-- PACKS -->
+    <section id="v-packs" hidden>
+      <p style="color:var(--fg2);font-size:.85rem;margin:14px 2px 0;line-height:1.45">Edite o preço e o link de compra de cada pack. Sem link, a vitrine mostra "Em breve". Cada pack inclui automaticamente todos os sets publicados da categoria.</p>
+      <div id="packList"></div>
+      <a class="btn ghost block" href="/packs/" target="_blank" rel="noopener" style="text-decoration:none;margin-top:14px">Ver a vitrine /packs</a>
+    </section>
+
     <!-- CONTA -->
     <section id="v-acc" hidden>
       <div class="card" style="margin-top:14px">
@@ -222,6 +229,7 @@ button.pill:active{background:var(--bg3)}
   <nav class="nav" id="nav" aria-label="Seções">
     <button data-go="list" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Faixas</button>
     <button data-go="up"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Enviar</button>
+    <button data-go="packs"><svg class="i" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Packs</button>
     <button data-go="acc"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Conta</button>
   </nav>
 
@@ -274,15 +282,42 @@ function toast(msg,err){const t=$('toast');t.textContent=msg;t.className='toast 
 
 /* ── telas ── */
 function showApp(on){$('loginView').hidden=on;$('appView').hidden=!on}
-const TITLES={list:'Faixas',up:'Enviar sets',acc:'Conta'};
+const TITLES={list:'Faixas',up:'Enviar sets',packs:'Packs',acc:'Conta'};
 function go(v){
   for(const k of Object.keys(TITLES))$('v-'+k).hidden=k!==v;
   document.querySelectorAll('#nav [data-go]').forEach(b=>b.setAttribute('aria-current',b.dataset.go===v?'page':'false'));
   $('title').textContent=TITLES[v];$('refreshBtn').hidden=v!=='list';
   if(v!=='list'&&selecting)setSelecting(false);
+  if(v==='packs')loadPacks();
   scrollTo({top:0});
 }
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+
+/* ── packs ── */
+const PERIOD={once:'pagamento único',month:'por mês',year:'por ano'};
+async function loadPacks(){
+  try{
+    const {packs}=await api('/api/admin/packs');
+    $('packList').innerHTML=packs.map(p=>`<form class="card pk" data-slug="${esc(p.slug)}">
+      <h2>${esc(p.name)} <span style="color:var(--fg3);font-weight:400;font-size:.8rem">· ${PERIOD[p.period]}</span></h2>
+      <div class="field"><label class="f">Nome</label><input class="in" name="name" value="${esc(p.name)}" maxlength="80" required></div>
+      <div class="field"><label class="f">Descrição</label><textarea class="in" name="description" rows="3" maxlength="400" style="padding:12px 14px;min-height:80px;resize:vertical">${esc(p.description)}</textarea></div>
+      <div class="field"><label class="f">Preço em reais (0 = "Preço em breve")</label><input class="in" name="price" inputmode="decimal" value="${(p.price_cents/100).toFixed(2).replace('.',',')}" autocomplete="off"></div>
+      <div class="field"><label class="f">Link de compra (Hubla ou outro, começa com https://)</label><input class="in" name="checkout_url" type="url" inputmode="url" value="${esc(p.checkout_url)}" placeholder="https://" autocapitalize="none" autocomplete="off"></div>
+      <label style="display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:12px"><input type="checkbox" name="active" ${p.active?'checked':''} style="width:22px;height:22px;accent-color:var(--accent)"> Visível na vitrine</label>
+      <button class="btn block">Salvar</button>
+    </form>`).join('');
+  }catch(err){toast(err.message,true)}
+}
+$('packList').addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,btn=f.querySelector('.btn');
+  const price=Math.round(parseFloat(f.price.value.replace(/\./g,'').replace(',','.')||'0')*100);
+  if(!Number.isFinite(price)||price<0){toast('Preço inválido',true);return}
+  btn.disabled=true;
+  try{await api('/api/admin/packs/'+f.dataset.slug,{method:'PATCH',body:JSON.stringify({name:f.elements.name.value,description:f.description.value,price_cents:price,checkout_url:f.checkout_url.value,active:f.active.checked})});toast('Pack salvo')}
+  catch(err){toast(err.message,true)}
+  btn.disabled=false;
+});
 
 /* ── login ── */
 $('loginForm').addEventListener('submit',async e=>{
