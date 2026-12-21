@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="/auth.css">
 <style>
 :root{--bg:#000;--bg2:#121214;--bg3:#1A1A1D;--fg:#fff;--fg2:rgba(255,255,255,.62);--fg3:rgba(255,255,255,.34);--accent:#E31F25;--line:rgba(255,255,255,.1);--ok:#2fbf71;--vip:#ECF74A}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -66,8 +67,14 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
 <header><a class="brand" href="/">ROGÉRIO MESS</a><button class="link" id="out" hidden>Sair</button></header>
 <main>
   <!-- entrar -->
-  <section id="vLogin" hidden>
-    <div class="card"><h1>Meus Sets</h1><p class="sub">Entre para ouvir e baixar os seus sets.</p>
+  <section id="vLogin" class="auth" hidden>
+    <picture class="auth-photo" aria-hidden="true">
+      <source media="(min-width: 768px)" srcset="/rogerio-mess-dj/assets/hero-desktop.webp">
+      <img src="/rogerio-mess-dj/assets/hero-mobile.webp" alt="" loading="lazy" decoding="async" fetchpriority="low">
+    </picture>
+    <div class="card auth-card">
+      <a class="auth-brand" href="/" aria-label="DJ Rogério Mess · início"><img src="/rogerio-mess-dj/assets/logo-mess.png" alt="" width="904" height="61" decoding="async"></a>
+      <h1>Meus Sets</h1><p class="auth-intro">Entre para ouvir e baixar os seus sets.</p>
       <form id="fLogin">
         <div class="field"><label class="f" for="le">E-mail da compra</label><input class="in" id="le" name="email_cliente" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="seu@email.com" required></div>
         <div class="field"><label class="f" for="lp">Senha</label><input class="in" id="lp" name="senha_cliente" type="password" autocomplete="current-password" required></div>
@@ -83,13 +90,19 @@ label.f{display:block;font-size:12px;color:var(--fg2);margin-bottom:6px}
         <a class="btn2" href="https://api.whatsapp.com/send?phone=5565996226120&text=Ol%C3%A1!%20Preciso%20de%20ajuda%20para%20acessar%20Meus%20Sets." target="_blank" rel="noopener">Pedir meu link de acesso pelo WhatsApp</a>
         <p style="margin-top:16px">Ainda não tem acesso?</p>
         <a class="btn2" href="/packs/">Ver os packs e o VIP</a>
-        <p style="margin-top:16px"><a href="/termos/" style="color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:12px 4px">Termos, uso justo e privacidade</a></p>
+        <p style="margin:8px 0 0"><a class="auth-terms" href="/termos/">Termos, uso justo e privacidade</a></p>
       </div>
     </div>
   </section>
   <!-- ativar -->
-  <section id="vAct" hidden>
-    <div class="card"><h1>Criar sua senha</h1><p class="sub">Defina uma senha para acessar Meus Sets sempre que quiser.</p>
+  <section id="vAct" class="auth" hidden>
+    <picture class="auth-photo" aria-hidden="true">
+      <source media="(min-width: 768px)" srcset="/rogerio-mess-dj/assets/hero-desktop.webp">
+      <img src="/rogerio-mess-dj/assets/hero-mobile.webp" alt="" loading="lazy" decoding="async" fetchpriority="low">
+    </picture>
+    <div class="card auth-card">
+      <a class="auth-brand" href="/" aria-label="DJ Rogério Mess · início"><img src="/rogerio-mess-dj/assets/logo-mess.png" alt="" width="904" height="61" decoding="async"></a>
+      <h1>Criar sua senha</h1><p class="auth-intro">Defina uma senha para acessar Meus Sets sempre que quiser.</p>
       <form id="fAct">
         <div class="field"><label class="f" for="ap">Nova senha (mínimo 8 caracteres)</label><input class="in" id="ap" type="password" autocomplete="new-password" minlength="8" required></div>
         <button class="btn" id="bAct">Criar senha e entrar</button><div class="msg" id="mAct" role="alert"></div>

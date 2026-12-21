@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,6 +14,8 @@
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/favicon.png">
 <title>Painel · Rogério Mess</title>
+<link rel="stylesheet" href="/auth.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bruno+Ace&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono&amp;display=swap" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#0b0b0f;--bg1:#14151a;--bg2:#1c1d24;--bg3:#262833;--fg:#f2f2f4;--fg2:#a9abb5;--fg3:#6f7280;--line:rgba(255,255,255,.09);--accent:#e31f25;--ok:#2fbf71;--warn:#e8a33d;--nav:60px;--bar:54px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
@@ -135,10 +137,6 @@ button.pill:active{background:var(--bg3)}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--sab) + 150px);z-index:70;transform:translate(-50%,12px);opacity:0;pointer-events:none;max-width:90vw;padding:12px 18px;border-radius:99px;background:#fff;color:#111;font-size:.88rem;font-weight:550;box-shadow:0 8px 24px rgba(0,0,0,.5);transition:opacity .2s,transform .2s}
 .toast.on{opacity:1;transform:translate(-50%,0)}.toast.err{background:#ff5a5f;color:#fff}
 
-/* login */
-.login{min-height:100dvh;display:grid;place-items:center;padding:20px}
-.login .card{width:100%;max-width:380px;margin:0}
-
 @media (hover:hover) and (pointer:fine){.icon-btn:hover,.act:hover{background:rgba(255,255,255,.05)}.row:hover{background:rgba(255,255,255,.03)}.tab:hover,.pill:hover{background:var(--bg2)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .chk{display:flex;align-items:center;gap:12px;min-height:44px;font-size:.95rem}.chk input{width:22px;height:22px;accent-color:var(--accent)}
@@ -151,10 +149,15 @@ button.pill:active{background:var(--bg3)}
 <body>
 
 <!-- ENTRAR -->
-<div id="loginView" class="login" hidden>
-  <div class="card">
-    <h1 style="margin:0 0 4px;font-size:1.25rem">Painel</h1>
-    <p style="margin:0 0 18px;color:var(--fg3)">Rogério Mess · sets</p>
+<div id="loginView" class="auth" hidden>
+  <picture class="auth-photo" aria-hidden="true">
+    <source media="(min-width: 768px)" srcset="/rogerio-mess-dj/assets/hero-desktop.webp">
+    <img src="/rogerio-mess-dj/assets/hero-mobile.webp" alt="" loading="lazy" decoding="async" fetchpriority="low">
+  </picture>
+  <div class="card auth-card">
+    <div class="auth-brand"><img src="/rogerio-mess-dj/assets/logo-mess.png" alt="DJ Rogério Mess" width="904" height="61" decoding="async"></div>
+    <h1>Painel</h1>
+    <p class="auth-intro">Rogério Mess · gestão de sets, packs e clientes</p>
     <form id="loginForm">
       <div class="field"><label class="f" for="lu">Usuário</label><input class="in" id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" enterkeyhint="next" required></div>
       <div class="field"><label class="f" for="lp">Senha</label><input class="in" id="lp" type="password" autocomplete="current-password" enterkeyhint="go" required></div>
