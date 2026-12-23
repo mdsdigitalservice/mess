@@ -55,13 +55,13 @@ ul.titles li::before{content:"♪";position:absolute;left:0;color:var(--accent)}
 .btn:active{transform:scale(.97)}
 .buy{background:var(--accent);color:#fff}.buy:active{background:var(--accent2)}
 .vip .buy{background:var(--vip);color:#000}
-.soon{background:var(--bg3);color:var(--fg3);cursor:default}
+.soon{background:var(--bg3);color:var(--fg);border:1px solid var(--line);text-decoration:none;text-align:center;line-height:1.2;padding:0 12px}.soon small{display:block;font:400 11px 'JetBrains Mono',monospace;color:var(--fg2);margin-top:2px}.soon:active{background:var(--bg2)}
 .play{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .play svg{width:20px;height:20px;fill:currentColor}
 .play.on{background:var(--fg);color:#000}
 .empty{color:var(--fg2);padding:30px 0}
 footer{padding:24px 18px;text-align:center;color:var(--fg3);font:400 12px 'JetBrains Mono',monospace}
-@media (hover:hover) and (pointer:fine){.tab:hover{border-color:var(--fg3)}.play:hover{border-color:var(--fg3)}.buy:hover{filter:brightness(1.08)}}
+@media (hover:hover) and (pointer:fine){.soon:hover{border-color:var(--fg3)}.tab:hover{border-color:var(--fg3)}.play:hover{border-color:var(--fg3)}.buy:hover{filter:brightness(1.08)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -93,7 +93,7 @@ function render(){
     const per=p.period==='month'?'<small> /mês</small>':p.period==='year'?'<small> /ano</small>':'';
     const buy=p.checkout_url
       ? `<a class="btn buy" href="${esc(p.checkout_url)}" rel="noopener">${vip?'Quero ser VIP':'Comprar pack'}</a>`
-      : `<span class="btn soon">Em breve</span>`;
+      : `<a class="btn soon" href="https://chat.whatsapp.com/KYF93eWkBe8GLgOIcnnYU5" target="_blank" rel="noopener"><span>Em breve<small>Entrar no grupo do WhatsApp</small></span></a>`;
     return `<article class="card${vip?' vip':''}">
       <span class="badge">${vip?'ACESSO TOTAL':esc((LABEL[p.category]||'').toUpperCase())}</span>
       <h2>${esc(p.name)}</h2>
