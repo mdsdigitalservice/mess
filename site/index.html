@@ -373,6 +373,56 @@ svg{display:block}
 @media(max-width:980px){.pk-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.pk-grid{grid-template-columns:1fr}.pk-card{min-height:0}}
 
+/* ── VÍDEO DO GRUPO VIP ── */
+.vip-open{
+  display:flex;align-items:center;gap:8px;margin:14px auto 0;padding:0 12px;
+  min-height:44px;color:var(--fg);font-size:.84rem;border-radius:var(--r-pill);
+}
+.vip-open svg{color:var(--accent)}
+html:has(#vip-reel[open]){overflow-y:hidden;overscroll-behavior:none}
+#vip-reel{
+  --room:calc(100vh - 32px);
+  --room:calc(100dvh - 2 * max(16px,env(safe-area-inset-top),env(safe-area-inset-bottom)));
+  margin:auto;position:fixed;inset:0;padding:0;overflow:hidden;
+  width:min(414px,calc(100vw - 24px),max(280px,var(--room) * 9 / 16));
+  max-width:none;max-height:none;background:var(--bg-0);color:var(--fg);
+  border:1px solid var(--w-16);border-radius:var(--r-md);box-shadow:0 20px 72px #000b;
+}
+#vip-reel::backdrop{background:rgba(0,0,0,.76);backdrop-filter:blur(6px)}
+#vip-reel video{
+  display:block;width:100%;height:auto;aspect-ratio:9/16;max-height:var(--room);
+  object-fit:contain;cursor:pointer;
+}
+.vip-controls{
+  position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;
+  gap:8px;padding:12px 4% 5%;
+}
+#vip-reel button,.vip-join{
+  display:flex;align-items:center;justify-content:center;min-height:44px;
+  color:var(--fg);border-radius:var(--r-pill);transition:background var(--dur-fast),transform var(--dur-fast);
+}
+#vip-reel button{width:44px;flex-shrink:0;background:#17171bdf;border:1px solid var(--w-16)}
+#vip-reel button[hidden],.vip-open[hidden]{display:none}
+#vip-reel button svg{width:21px;height:21px}
+.vip-close{position:absolute;top:8px;right:8px}
+.vip-join{flex:1;gap:6px;background:var(--accent);font:700 clamp(14px,4vw,16px)/1.2 'Space Grotesk',sans-serif}
+.vip-join svg{width:17px;height:17px}
+#vip-reel :focus-visible,.vip-open:focus-visible{outline:2px solid white;outline-offset:2px}
+#vip-reel button:active,.vip-join:active,.vip-open:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){
+  #vip-reel button:hover,.vip-open:hover{background:var(--bg-3)}
+  .vip-join:hover{background:var(--accent-press);transform:translateY(-1px)}
+}
+@media(max-height:540px){
+  #vip-reel{width:min(360px,calc(100vw - 24px))}
+  #vip-reel video{max-height:calc(var(--room) - 64px)}
+  .vip-controls{position:static;padding:8px 12px 12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #vip-reel[open]{animation:vip-in 230ms var(--ease-out)}
+  @keyframes vip-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
+}
+
 /* ── PLAYER ──────────────────────────────────────── */
 .player-wrap{
   background:var(--bg-2);border:1px solid var(--w-08);
@@ -1052,6 +1102,10 @@ footer{
         <span class="pk-go">Quero ser VIP <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
       </a>
       </div>
+      <button class="vip-open" type="button" aria-haspopup="dialog" aria-controls="vip-reel" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3v18l15-9z"/></svg>
+        Ver vídeo do grupo VIP
+      </button>
     </div>
     <details class="sets-resumo" id="sets-resumo"></details>
     <audio id="aud" preload="none" controlsList="nodownload" oncontextmenu="return false"></audio>
@@ -1115,6 +1169,94 @@ footer{
   </div>
 </footer>
 
+<dialog id="vip-reel" aria-label="Sets de Rogério Mess e grupo VIP no WhatsApp">
+  <video muted playsinline preload="none" width="540" height="960" aria-label="Ouça os sets de House, FlashBack e Sertanejo. Para acessar o grupo VIP, use o botão abaixo."></video>
+  <button class="vip-close" type="button" aria-label="Fechar vídeo" autofocus>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="vip-controls">
+    <button class="vip-play" type="button" aria-label="Reproduzir vídeo">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>
+    </button>
+    <button class="vip-sound" type="button" aria-label="Ativar som">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 10l5 5m0-5-5 5"/>
+      </svg>
+    </button>
+    <a class="vip-join" href="https://chat.whatsapp.com/KYF93eWkBe8GLgOIcnnYU5" target="_blank" rel="noopener noreferrer" aria-label="Entrar no grupo VIP do WhatsApp">
+      Entrar no grupo VIP
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+    </a>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const dialog = document.getElementById('vip-reel');
+  if (!dialog.showModal) return;
+  const video = dialog.querySelector('video');
+  const open = document.querySelector('.vip-open');
+  const play = dialog.querySelector('.vip-play');
+  const sound = dialog.querySelector('.vip-sound');
+  const seen = 'mess:grupo-vip:v1';
+  const assets = '/rogerio-mess-dj/assets/grupo-vip';
+
+  function syncControls() {
+    const paused = video.paused || video.ended;
+    play.title = paused ? 'Reproduzir vídeo' : 'Pausar vídeo';
+    play.setAttribute('aria-label', play.title);
+    play.querySelector('path').setAttribute('d', paused ? 'M6 3v18l15-9z' : 'M5 4h5v16H5zM14 4h5v16h-5z');
+    sound.title = video.muted ? 'Ativar som' : 'Silenciar';
+    sound.setAttribute('aria-label', sound.title);
+    sound.querySelector('path:last-child').setAttribute('d', video.muted
+      ? 'M16 10l5 5m0-5-5 5' : 'M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14');
+  }
+  function start() {
+    if (!video.muted) document.getElementById('aud').pause();
+    video.play().catch(syncControls);
+  }
+  function toggle() {
+    if (video.paused) start();
+    else video.pause();
+  }
+  function show() {
+    dialog.showModal();
+    try { sessionStorage.setItem(seen, '1'); } catch {}
+    video.muted = true;
+    video.poster = assets + '.webp';
+    video.src = assets + '.mp4';
+    syncControls();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) start();
+  }
+  for (const event of ['play','pause','ended','volumechange']) video.addEventListener(event, syncControls);
+  play.addEventListener('click', toggle);
+  video.addEventListener('click', toggle);
+  sound.addEventListener('click', () => {
+    video.muted = !video.muted;
+    if (!video.muted) start();
+  });
+  video.addEventListener('error', () => {
+    if (!video.hasAttribute('src')) return;
+    dialog.close();
+    open.hidden = true;
+  });
+  dialog.querySelector('.vip-close').addEventListener('click', () => dialog.close());
+  dialog.querySelector('.vip-join').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  });
+  window.addEventListener('pagehide', () => { if (dialog.open) dialog.close(); });
+  open.hidden = false;
+  open.addEventListener('click', show);
+  // Respeita links para seções específicas e evita repetir o anúncio na mesma aba.
+  if (location.hash && location.hash !== '#hero') return;
+  try { if (sessionStorage.getItem(seen)) return; } catch {}
+  show();
+})();
+</script>
 <script>
 window.addEventListener('scroll',()=>{
   document.getElementById('nav').classList.toggle('stuck',scrollY>60);
